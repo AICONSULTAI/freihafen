@@ -88,6 +88,13 @@ class Buehne { constructor(leinwand, einst) async lade(karte, fortschritt:(0..1)
   bild(dt) groesse() sichtfeld(faktor) guete('hoch'|'mittel'|'niedrig') sonne:Vector3 }
 ```
 `hol` ist der gemeinsame GLTFLoader (mit Meshopt). Fertige Welt: `docs/welt/hafen.glb`, Lichtkarten daneben (Format siehe `werkzeug/hafen.py`).
+### Licht und Weltdatei
+- `hafen.glb`: feste Welt aus `karte.json` plus Kulisse, nach Material zusammengefasst. `TEXCOORD_0` Kacheltextur, `TEXCOORD_1` Lichtkarte. Materialnamen mit Endung `_fern` (Kulisse, keine Lichtkarte), `_glas`, `_leuchtet`. Wasser und Himmel baut `buehne.js` selbst.
+- `licht.webp`: eine Lichtkarte für alles (2048², sRGB), gebackene Bestrahlung (Sonne + Himmel + Abprall, ohne Farbe der Fläche) geteilt durch `skala` aus `licht.json` (`{skala, sonne:{farbe:[r,g,b],staerke}, himmel:{…}}`).
+- Feste Welt: Streulicht nur aus der Lichtkarte, die Sonne liefert dort nur Glanz (maskiert mit der Helligkeit der Lichtkarte) und die Schatten der bewegten Figuren.
+- Bewegtes: `imLicht(material)` aus `licht.js` → Uniform; `spiel.js` setzt den Wert über `figuren.licht(id, 0…1)` und `waffen.licht(0…1)`.
+- Die Waffe hat eine eigene Szene: `waffenAnsicht.szene` und `.kamera` (Ursprung, Drehung wie die Hauptkamera, eigenes Sichtfeld 55°). `buehne.bild(dt, waffenAnsicht)` zeichnet sie nach `clearDepth()` obendrauf, setzt `environment` und richtet ihre Sonne aus (`waffenAnsicht.sonne: DirectionalLight`).
+
 ### `spiel.js`, `main.js`
 Fügt alles zusammen: Eingabe → Zielhilfe → `bewege` → Schuss → Partie oder Leitung → Puffer → Bild.
 
