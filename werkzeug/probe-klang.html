@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Klangprobe</title>
+<style>
+  body{font:15px system-ui,sans-serif;background:#1b2430;color:#eee;margin:16px}
+  button{font:inherit;margin:3px;padding:10px 14px;border:0;border-radius:6px;background:#33475e;color:#fff}
+  h3{margin:14px 0 4px} table{border-collapse:collapse;margin-top:12px} td,th{padding:2px 10px;text-align:right} td:first-child{text-align:left}
+</style>
+<p>Erst irgendwo tippen (entsperrt den Ton). <span id="status">noch gesperrt</span></p>
+<label>Laut <input id="laut" type="range" min="0" max="1" step=".05" value=".8"></label>
+<label>Entfernung <input id="weit" type="range" min="0" max="80" value="0"> <span id="m">eigene</span></label>
+<label>Seite <input id="seite" type="range" min="-3.14" max="3.14" step=".1" value="0"></label>
+<div id="knoepfe"></div>
+<button id="messen">Pegel messen</button><table id="tab"></table>
+<script type="module">
+import { Klang } from '../docs/js/klang.js';
+const $ = s => document.querySelector(s), klang = window.klang = new Klang();
+addEventListener('pointerdown', async () => { const t = performance.now(), neu = !klang.fertig; await klang.entsperre(); if (neu) $('#status').textContent = 'bereit (' + Math.round(performance.now() - t) + ' ms)'; });
+const pos = () => { const d = +$('#weit').value, w = +$('#seite').value; return d ? { x: Math.sin(w) * d, y: 0, z: -Math.cos(w) * d } : null; };
+$('#weit').oninput = e => $('#m').textContent = +e.target.value ? e.target.value + ' m' : 'eigene';
+$('#laut').oninput = e => klang.laut(+e.target.value);
+function gruppe(titel, namen, tu) {
+  const h = document.createElement('h3'); h.textContent = titel; $('#knoepfe').append(h);
+  for (const n of namen) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { klang.hoerer({ x: 0, y: 0, z: 0 }, 0); tu(n); }; $('#knoepfe').append(b); }
+}
+gruppe('Schuss', ['gewehr', 'pistole', 'schrot', 'praezision'], n => klang.schuss(n, pos()));
+gruppe('Dauerfeuer', ['Salve', 'Gefecht'], n => { let i = 0; const u = setInterval(() => { if (n === 'Salve') klang.schuss('gewehr', pos()); else for (let k = 0; k < 4; k++) klang.schuss(['gewehr', 'pistole', 'schrot', 'praezision'][k], { x: Math.random() * 40 - 20, y: 0, z: -Math.random() * 40 }); if (++i > 20) clearInterval(u); }, 105); });
+gruppe('Ich', ['treffer', 'kopf', 'tot', 'getroffen', 'laden', 'leer', 'wechsel', 'sprung', 'landung', 'fund', 'granate', 'knopf', 'start', 'ende', 'serie'], n => klang.ich(n));
+gruppe('Welt', ['knall'], () => klang.knall(pos()));
+gruppe('Schritt', ['beton', 'metall'], n => { let i = 0; const u = setInterval(() => { klang.schritt(pos(), n, false); if (++i > 5) clearInterval(u); }, 340); });
+gruppe('Einschlag', ['metall', 'beton', 'holz', 'wasser'], n => klang.einschlag(n, pos() || { x: 0, y: 0, z: -3 }));
+gruppe('Umgebung', ['an', 'aus'], n => klang.umgebung(n === 'an'));
+gruppe('Ferne (einzeln)', ['moewe', 'tau', 'horn'], n => { const q = klang.ctx.createBufferSource(); q.buffer = klang.puffer[n][0]; q.connect(klang.ein); q.start(); });
+
+window.messen = async () => {
+  const t = performance.now(); await klang.entsperre(); const ms = Math.round(performance.now() - t);
+  const zeilen = Object.entries(klang.puffer).sort().map(([name, l]) => {
+    let spitze = 0, rms = 0, voll = 0, dauer = 0;
+    for (const b of l) {
+      const d = b.getChannelData(0); dauer = b.duration;
+      for (const v of d) { spitze = Math.max(spitze, Math.abs(v)); if (Math.abs(v) > .999) voll++; if (!Number.isFinite(v)) voll = 1e9; }
+      let laut = 0; const n = 2205; // lauteste 50 ms
+      for (let i = 0; i < d.length; i += n) { let s = 0; for (let j = i; j < i + n && j < d.length; j++) s += d[j] * d[j]; laut = Math.max(laut, Math.sqrt(s / n)); }
+      rms += laut / l.length;
+    }
+    return { name, dauer: +dauer.toFixed(2), spitze: +spitze.toFixed(2), rms: +rms.toFixed(3), voll };
+  });
+  $('#tab').innerHTML = '<tr><th>Klang<th>s<th>Spitze<th>RMS 50ms<th>Clip' + zeilen.map(z => '<tr><td>' + Object.values(z).join('<td>')).join('');
+  return { ms, zeilen };
+};
+$('#messen').onclick = window.messen;
+</script></html>
