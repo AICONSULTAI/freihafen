@@ -14,7 +14,7 @@ const FAELLE = {
   async verschoben(h) { await h.los(); await h.p.evaluate(() => { for (const e of document.querySelectorAll('.steuerung > .st-knopf, .st-stick')) e.style.transform = 'translate(3px, 5px)'; }); await h.warte(1600); h.amPlatz(await h.lage()); },   // was immer die Ursache ist: es rückt sich zurecht
 };
 const faelle = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(FAELLE), s = await diene(), b = await browser(); let schlecht = 0;
-await Promise.all(faelle.map(async fall => {
+const spiele = async fall => {
   const c = await b.newContext({ ...devices['Pixel 7 landscape'], defaultBrowserType: undefined }), p = await c.newPage(), l = []; p.on('pageerror', e => l.push(e.message));
   await p.addInitScript(() => { Element.prototype.requestFullscreen = undefined; });
   await p.goto(`http://localhost:${s.port}/docs/index.html`); await p.waitForFunction('window.FH && FH.menue?.offen && FH.welt', null, { timeout: 60000 }); await p.evaluate(() => { FH.buehne.bild = () => {}; });
@@ -27,5 +27,6 @@ await Promise.all(faelle.map(async fall => {
     amPlatz: l => { const [w, hh] = l.fenster; assert.ok(Math.abs(l.stick[0] - 109) < 6 && Math.abs(l.stick[1] - (hh - 104)) < 8, `Stick falsch: ${JSON.stringify(l)}`); assert.ok(w - l.feuer[0] > 90 && w - l.feuer[0] < 150 && hh - l.feuer[1] > 80 && hh - l.feuer[1] < 135, `Feuer falsch: ${JSON.stringify(l)}`); assert.ok(w - l.springen[0] < 75 && hh - l.springen[1] < 90, `Springen falsch: ${JSON.stringify(l)}`); } };
   try { await FAELLE[fall](h); assert.deepEqual(l, []); console.log('ok   ', fall); } catch (e) { schlecht++; console.log('FEHLT', fall, '–', e.message.split('\n')[0].slice(0, 260)); }
   await c.close();
-}));
+};
+const rest = [...faelle]; await Promise.all([1, 2].map(async () => { while (rest.length) await spiele(rest.shift()); }));   // zwei zugleich, mehr überlastet den Rechner
 await b.close(); s.zu(); process.exit(schlecht ? 1 : 0);
