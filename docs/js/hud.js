@@ -41,7 +41,8 @@ export class Hud {
   _platz(nach) {
     const st = document.querySelector('.steuerung'), e = einstellungen(), n = this.e.unten, b = innerWidth; let l = 0, r = b; this.lage = [e.knopf, e.links, e.anordnung, st?.dataset.art];
     if (st?.dataset.art === 'touch') for (const k of st.querySelectorAll('.st-knopf, .st-stick')) { const q = k.getBoundingClientRect(); if (!q.width || q.bottom < this.h - 72) continue; if (q.left + q.right < b) l = Math.max(l, q.right); else r = Math.min(r, q.left); }
-    const mun = this.e.munfeld.offsetWidth > 0, eng = r - l < (mun ? 145 : 90), frei = l || r < b;   // am Handy steht die Munition auf dem Waffenknopf n.style.left = frei && !eng ? `${l + 8}px` : ''; n.style.right = frei && !eng ? `${b - r + 8}px` : ''; n.classList.toggle('schmal', mun && r - l < 215); this.wurzel.classList.toggle('oben', eng);
+    /* mun: am Handy steht die Munition auf dem Waffenknopf und ist hier ausgeblendet */
+    const mun = this.e.munfeld.offsetWidth > 0, eng = r - l < (mun ? 145 : 90), frei = l || r < b; n.style.left = frei && !eng ? `${l + 8}px` : ''; n.style.right = frei && !eng ? `${b - r + 8}px` : ''; n.classList.toggle('schmal', mun && r - l < 215); this.wurzel.classList.toggle('oben', eng);
     clearTimeout(this.nochmal); if (!nach) this.nochmal = setTimeout(() => this._platz(true), 300);   // der Stick gleitet erst an seinen Ort
   }
   _neu(k, v) { if (this.alt[k] === v) return false; this.alt[k] = v; return true; }
@@ -51,7 +52,6 @@ export class Hud {
 
   zeige(an) {
     this.wurzel.hidden = !an; this.masse();
-    if (an && !this.grund) fetch(new URL('../welt/karte.json', import.meta.url)).then(r => r.json()).then(k => this.karte(k)).catch(() => { /* dann ohne Container im Radar */ });
     if (!an) return; this.e.liste.replaceChildren(); this.e.hinweise.replaceChildren();
   }
   bild(teil) {
@@ -80,11 +80,11 @@ export class Hud {
     if (d.radar) this._radar(d.radar);
   }
 
-  /* ---------- Radar: Container aus karte.json, einmal gemalt und dann nur noch gedreht ---------- */
+  /* ---------- Radar: Körper der Karte (spiel.neueWelt), einmal gemalt und dann nur noch gedreht ---------- */
   karte(k) {
     const g = k.grenzen, m = 5, c = neu('canvas'), s = c.getContext('2d'); c.width = (g.x[1] - g.x[0] + 4) * m; c.height = (g.z[1] - g.z[0] + 4) * m; s.scale(m, m); s.translate(2 - g.x[0], 2 - g.z[0]);
     for (const b of [...k.koerper].sort((p, q) => p.y + p.h - q.y - q.h)) {
-      if (['unsichtbar', 'dach', 'oberlicht', 'bordstein'].includes(b.art) || b.y > 3) continue;
+      if (['unsichtbar', 'dach', 'oberlicht', 'bordstein'].includes(b.art) || b.radar === 0 || b.y > 3) continue;
       s.save(); s.translate(b.x, b.z); s.rotate(-(b.dreh || 0)); s.fillStyle = b.form === 'rampe' || b.art === 'steg' ? 'rgba(245,233,211,.26)' : b.y + b.h > 1.6 ? 'rgba(126,178,186,.62)' : 'rgba(126,178,186,.34)'; s.fillRect(-b.b / 2, -b.t / 2, b.b, b.t); s.restore();
     }
     this.grund = { c, x: g.x[0] - 2, z: g.z[0] - 2, b: c.width / m, t: c.height / m }; this.alt.radar = '';

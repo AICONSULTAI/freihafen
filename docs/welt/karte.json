@@ -1,5 +1,16 @@
 {
-"name": "Containerhafen",
+"id": "hafen",
+"name": "Freihafen",
+"wasser": {"vorn":-20.4,"hoehe":-1.6},
+"boden": "beton",
+"stoffe": {"kiste":"holz","regal":"holz","reifen":"holz","barriere":"beton","hallenwand":"beton","bordstein":"beton"},
+"flug": [
+[3,3.1,9.5,0.05,0.02],
+[11.4,3.4,8,0.5,0.02],
+[8,2.7,5,0.62,0.03],
+[-4,3.3,5.6,0.32,0.02]
+],
+"stimmung": {"klang":"hafen","nass":1,"voegel":1,"innen":[[-11,0,10,11,6,22]],"spiegel":{"ort":[0,2.2,-3],"kasten":[-32,32,-40,22]}},
 "grenzen": {"x":[-32,32],"z":[-20.3,22],"y":[-1,20]},
 "sonne": [-0.4342,0.2924,-0.8521],
 "koerper": [

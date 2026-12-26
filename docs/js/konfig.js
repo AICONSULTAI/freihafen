@@ -1,5 +1,5 @@
 /* Alle Stellschrauben an einem Ort. Meter, Sekunden, Radiant. */
-export const PROTO = 1, MAX_SPIELER = 8, NETZ_TAKT = 1 / 20, SCHRITT = 1 / 60;
+export const PROTO = 2, MAX_SPIELER = 8, NETZ_TAKT = 1 / 20, SCHRITT = 1 / 60;
 
 export const FIGUR = { radius: .38, hoehe: 1.85, auge: 1.66, stufe: .45, kopf: { y: 1.68, r: .19 }, rumpf: { von: .75, bis: 1.5, r: .33 }, beine: { von: .1, bis: .75, r: .26 } };
 export const BEWEGUNG = { gehen: 4.7, sprint: 6.9, zoom: 2.7, zurueck: .85, anzug: 60, bremse: 50, luft: 14, sprung: 5.7, schwerkraft: 17 };

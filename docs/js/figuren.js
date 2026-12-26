@@ -4,11 +4,11 @@
 import * as T from 'three';
 import { clone } from './extern/addons/utils/SkeletonUtils.js';
 import { imLicht } from './licht.js';
-import { klemme, mische, winkel } from './konfig.js';
+import { MAX_SPIELER, klemme, mische, winkel } from './konfig.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), HOCH = V(0, 1, 0), QUER = V(1, 0, 0), TIEFE = V(0, 0, 1);
 /* Laufbewegungen: Meter je Durchlauf (zwei Schritte) und die Geschwindigkeit, für die sie gemacht sind. Takt 0 = linker Fuß setzt auf. */
-const GANG = [['gehen', 1.27, 1.06], ['traben', 1.89, 2.18], ['rennen', 2.81, 4.22]];
+const GANG = [['gehen', 1.27, 1.06], ['traben', 1.89, 2.18], ['rennen', 4.2, 6.3]];
 /* griff: Waffenursprung ab rechter Schulter, links: Auflage der linken Hand an der Waffe, dreh: Oberkörper eingedreht, faust: linke Hand am Griff statt unter dem Lauf */
 const HALTUNG = {
   gewehr: { griff: V(-.075, -.085, -.235), links: V(-.005, -.005, -.27), dreh: -.62 },
@@ -70,6 +70,12 @@ function flamme() {   // kleiner Mündungsblitz
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return new T.SpriteMaterial({ map: t, blending: T.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
 }
 
+function flecken() {   // weiche Schatten unter den Füßen, ein Zeichenaufruf für alle; ohne sie schweben Figuren, die selbst im Schatten stehen
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(.35, 'rgba(0,0,0,.4)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  const m = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), MAX_SPIELER);
+  m.count = 0; m.frustumCulled = false; m.renderOrder = 1; return m;
+}
+
 /* ---------- Rechnen ohne Zuteilungen ---------- */
 const a1 = V(), a2 = V(), a3 = V(), a4 = V(), a5 = V(), k1 = V(), k2 = V(), k3 = V(), k4 = V(), k5 = V(), k6 = V(), m1 = new T.Matrix4(), m2 = new T.Matrix4(), q1 = Q(), q2 = Q(), q3 = Q(), q4 = Q(), q5 = Q(), q6 = Q();
 const pB = V(), qB = Q(), qF = Q(), dB = Q(), dK = Q(), dA = Q(), sR = V(), qR = Q();   // Becken, Hüftdrehung, Drehungen gegenüber der Ruhe, Schulter
@@ -100,7 +106,7 @@ export class Figuren {
     const lang = (a, b) => this.ruhe[a].p.distanceTo(this.ruhe[b].p); this.mass = { schenkel: lang('schenkelL', 'wadeL'), wade: lang('wadeL', 'fussL'), ober: lang('oberarmL', 'unterarmL'), unter: lang('unterarmL', 'handL') };
     const arm = s => { const O = this.ruhe['oberarm' + s], U = this.ruhe['unterarm' + s], H = this.ruhe['hand' + s], iO = O.q.clone().invert(), iU = U.q.clone().invert(); return { qO: O.q, qH: H.q, iU, zU: iO.clone().multiply(U.q), lO: U.p.clone().sub(O.p).normalize().applyQuaternion(iO), lU: H.p.clone().sub(U.p).normalize().applyQuaternion(iU), lang: V(s === 'R' ? 1 : -1, .08, .05) }; };
     this.arm = { L: arm('L'), R: arm('R') };
-    this.flamme = flamme(); this.muendungen = {};
+    this.flamme = flamme(); this.muendungen = {}; this.szene.add(this.flecken = flecken());
   }
 
   neu(id, { name, farbe, feind }) {
@@ -111,9 +117,9 @@ export class Figuren {
     const figur = koerper.getObjectByName('figur'), waffe = new T.Group(), blitz = new T.Sprite(this.flamme), tafel = schild(name, farbe); blitz.visible = false; waffe.add(blitz); wurzel.add(koerper, waffe, tafel); wurzel.visible = false; this.szene.add(wurzel);
     const mischer = new T.AnimationMixer(koerper), akt = {}; for (const n in this.clips) { const a = akt[n] = mischer.clipAction(this.clips[n]); a.play(); a.weight = 0; a.timeScale = 0; }
     f = { id, u, wurzel, koerper, figur, netz, b, waffe, blitz, tafel, mischer, akt, feind: !!feind, name, farbe, lage: null, waffen: {}, art: null, stoffe: [], licht: u.uSonne,
-      vv: 0, vs: 0, tempo: 0, takt: Math.random(), rueck: false, huefte: 0, rest: 0, stehBlick: 0, stand: 1, luft: 0, duck: 0, duckV: 0, fallV: 0, altY: 0, dreh: -.6, neig: 0, lauf: 0, ruhig: 0, schritt: 1, umtritt: false, g: [1, 0, 0], versatz: Math.random(),
+      vv: 0, vs: 0, tempo: 0, takt: Math.random(), rueck: false, huefte: 0, rest: 0, stehBlick: 0, stand: 1, luft: 0, duck: 0, duckV: 0, fallV: 0, altY: 0, grund: undefined, dreh: -.6, neig: 0, lauf: 0, ruhig: 0, schritt: 1, umtritt: false, g: [1, 0, 0], halt: [0, 1].map(() => ({ x: 0, z: 0, ax: 0, az: 0, da: false })), versatz: Math.random(),
       frei: ['wirbel1', 'wirbel2', 'wirbel3', 'hals', 'kopf', ...['L', 'R'].flatMap(s => ['schluessel', 'oberarm', 'unterarm', 'hand', 'schenkel', 'wade', 'fuss'].map(n => n + s))].map(n => { b[n].roh = b[n].quaternion.clone(); return b[n]; }),
-      stoss: 0, zuck: 0, zuckR: V(), blitzZeit: 0, blitzAn: 0, schutz: 0, da: 0, tot: -1, sahTot: false, todR: 0, todArt: 0, wv: V(), wd: V(), sehbar: true, tafelA: 0, rechne: 0, warte: 0, muend: V(0, 1.4, -.8) };
+      stoss: 0, zuck: 0, zuckR: V(), blitzAn: 0, schutz: 0, da: 0, tot: -1, sahTot: false, todR: 0, todArt: 0, wv: V(), wd: V(), sehbar: true, tafelA: 0, rechne: 0, warte: 0, muend: V(0, 1.4, -.8) };
     this.alle.set(id, f); return f;
   }
 
@@ -137,10 +143,10 @@ export class Figuren {
     const f = this.alle.get(id); if (!f) return; this.alle.delete(id); this.szene.remove(f.wurzel); f.mischer.stopAllAction(); f.mischer.uncacheRoot(f.koerper);
     f.netz.material.dispose(); f.netz.skeleton.dispose(); f.tafel.material.map.dispose(); f.tafel.material.dispose(); f.stoffe.forEach(m => m.dispose());
   }
-  leere() { for (const id of [...this.alle.keys()]) this.weg(id); }
+  leere() { for (const id of [...this.alle.keys()]) this.weg(id); if (this.flecken) this.flecken.count = 0; }
   muendung(id, ziel) { const f = this.alle.get(id); if (!f?.lage) return ziel; return ziel.copy(f.muend).applyAxisAngle(HOCH, f.lage.blick).add(f.wurzel.position.set(f.lage.x, f.lage.y, f.lage.z)); }
 
-  #auferstehen(f) { f.tot = -1; f.sahTot = false; f.da = 0; f.lage = null; f.figur.rotation.set(0, 0, 0); f.figur.position.set(0, 0, 0); f.vv = f.vs = f.luft = f.duck = f.duckV = f.stoss = f.zuck = 0; f.lage = { x: 0, y: 0, z: 0, blick: 0, neig: 0, vx: 0, vz: 0, amBoden: true, sprint: false, lebt: true, schutz: 0 }; f.neuDa = true; }
+  #auferstehen(f) { f.tot = -1; f.sahTot = false; f.da = 0; f.lage = null; f.figur.rotation.set(0, 0, 0); f.figur.position.set(0, 0, 0); f.vv = f.vs = f.luft = f.duck = f.duckV = f.stoss = f.zuck = 0; f.lage = { x: 0, y: 0, z: 0, blick: 0, neig: 0, vx: 0, vz: 0, amBoden: true, sprint: false, lebt: true, schutz: 0 }; f.neuDa = true; f.halt[0].da = f.halt[1].da = false; f.grund = undefined; }
 
   #waffe(f, art) {
     if (!HALTUNG[art]) art = 'gewehr'; if (f.art === art) return; if (f.art) f.waffen[f.art].o.visible = false; f.art = art;
@@ -151,13 +157,14 @@ export class Figuren {
     }
     w.o.visible = true; f.blitz.position.copy(w.muendung); f.blitz.position.z -= .05; f.haltung = HALTUNG[art];
   }
-  #mass(o) {   // Laufende: Mitte der vordersten Punkte
-    o.updateMatrixWorld(true); const inv = o.matrixWorld.clone().invert(), p = []; o.traverse(k => { if (!k.isMesh || !k.visible) return; const a = k.geometry.attributes.position, m = inv.clone().multiply(k.matrixWorld); for (let i = 0; i < a.count; i++) p.push(V().fromBufferAttribute(a, i).applyMatrix4(m)); });
+  #mass(o) {   // Laufende: Knoten „muendung“, sonst die Mitte der vordersten Punkte
+    const k = o.getObjectByName('muendung'); if (k) return k.position.clone(); o.updateMatrixWorld(true); const inv = o.matrixWorld.clone().invert(), p = []; o.traverse(k => { if (!k.isMesh || !k.visible) return; const a = k.geometry.attributes.position, m = inv.clone().multiply(k.matrixWorld); for (let i = 0; i < a.count; i++) p.push(V().fromBufferAttribute(a, i).applyMatrix4(m)); });
     const z = p.reduce((s, v) => Math.min(s, v.z), 0), n = p.filter(v => v.z < z + .015), s = n.reduce((s, v) => s.add(v), V()); return s.divideScalar(n.length || 1).setZ(z);
   }
 
   bild(dt, kamera) {
     this.zeit += dt; const k = kamera.position; kamera.getWorldDirection(a4); const vx = a4.x, vy = a4.y, vz = a4.z, bildpunkt = 2 * Math.tan(kamera.fov * Math.PI / 360) / kamera.zoom / innerHeight;   // Meter je Bildpunkt in 1 m Abstand
+    let n = 0;
     for (const f of this.alle.values()) {
       const l = f.lage; if (!l) continue; if (f.neuDa) { f.neuDa = false; f.stehBlick = l.blick; f.altY = l.y; }
       const u = f.u, dx = l.x - k.x, dy = l.y + 1 - k.y, dz = l.z - k.z, weit = Math.hypot(dx, dy, dz), vorn = weit < 4 || (dx * vx + dy * vy + dz * vz) / weit > .45; let auf = 0;
@@ -165,6 +172,8 @@ export class Figuren {
       auf = klemme(auf, 0, 1.01); u.uAuf.value = auf; const zeigen = auf < 1, w = f.wurzel; w.visible = zeigen; f.netz.castShadow = auf < .5; f.waffe.visible = f.tot < 0 ? auf < .4 : auf < .2;
       if (!zeigen) { f.tafelA = 0; continue; }
       w.position.set(l.x, l.y, l.z); w.rotation.y = l.blick;
+      if (l.amBoden || f.grund === undefined || l.y < f.grund) f.grund = l.y; const hoch = l.y - f.grund;
+      if (vorn && weit < 40 && n < MAX_SPIELER && hoch < 1.2) { const g = (f.tot >= 0 ? 1.5 : .95 + .15 * f.stand) * (1 - auf) * (1 - hoch * .6); this.flecken.setMatrixAt(n++, m1.makeScale(g, 1, g).setPosition(l.x, f.grund + .012, l.z)); }
       u.uZeit.value = this.zeit; u.uBlitz.value = feder(u.uBlitz.value, 0, 11, dt); f.schutz = feder(f.schutz, l.schutz && f.tot < 0 ? 1 : 0, 9, dt); u.uSchutz.value = f.schutz;
       if (f.tot >= 0) { const t = f.tot; u.uGlut.value = t > 1.5 ? 0 : 2 * (1 - t / 1.5) * (Math.sin(t * 61) * Math.sin(t * 37 + 1) > -.15 ? 1 : .08); u.uRand.value = (f.feind ? RAND[1] : RAND[0]) * Math.max(0, 1 - t / .8); } else { u.uGlut.value = 1.6; u.uRand.value = f.feind ? RAND[1] : RAND[0]; }
       if (f.blitzAn > 0) { f.blitzAn -= dt; const g = (.2 + Math.random() * .1) * (f.art === 'schrot' ? 1.5 : 1); f.blitz.scale.set(g, g, 1); } else f.blitz.visible = false;
@@ -173,6 +182,7 @@ export class Figuren {
       f.rechne += dt; const takt = !vorn ? 4 : weit > 35 ? 2 : 1; if (takt > 1 && (f.n = (f.n || 0) + 1) % takt) continue;
       this.#haltung(f, Math.min(f.rechne, .1)); f.rechne = 0;
     }
+    this.flecken.count = n; this.flecken.instanceMatrix.needsUpdate = n > 0;
   }
   #tafel(f, dt, weit, vorn, bildpunkt) {
     const an = f.tot < 0 && f.sehbar && vorn && (!f.feind || weit < 18) && f.da > .4; f.tafelA = feder(f.tafelA, an ? 1 : 0, an ? 10 : 16, dt); const s = f.tafel; s.visible = f.tafelA > .02; if (!s.visible) return;
@@ -185,7 +195,7 @@ export class Figuren {
     if (!tot) this.#gang(f, dt, inLuft);
     /* Mischer: Gewichte und Zeiten setzen wir selbst */
     let sturz = 0, kipp = 0; if (tot) { const e = klemme(f.tot / .14, 0, 1); if (f.todArt) { kipp = e; f.stand = feder(f.stand, 1, 5, dt); } else sturz = e; }
-    const still = f.stand, rest = 1 - sturz, luft = Math.max(f.luft * .85, kipp * klemme(1.5 - f.tot * 1.2, .3, .8)), zeit = (a, t) => { a.time = (t % 1) * a.getClip().duration * .9999; };
+    const still = f.stand, rest = 1 - sturz, luft = Math.max(f.luft * .85, kipp * klemme(f.tot * 1.6, .15, .45)), zeit = (a, t) => { a.time = (t % 1) * a.getClip().duration * .9999; };
     A.ruhe.weight = rest * (1 - luft) * still; zeit(A.ruhe, this.zeit * .55 + f.versatz); A.luft.weight = rest * luft; zeit(A.luft, this.zeit * .5 + f.versatz); A.sturz.weight = sturz; if (sturz) zeit(A.sturz, Math.min(.999, .12 + f.tot * 1.15));
     for (let i = 0; i < 3; i++) { const a = A[GANG[i][0]]; a.weight = rest * (1 - luft) * (1 - still) * f.g[i]; zeit(a, f.takt); }
     for (const b of f.frei) b.quaternion.copy(b.roh);   // der Mischer schreibt nur, was sich geändert hat: vorher seinen eigenen letzten Stand zurücklegen
@@ -196,7 +206,7 @@ export class Figuren {
     if (tot) this.#fallen(f, dt); else F.position.y = -(f.duck + steh * .06 + f.zuck * .03 + (1 - still) * (1 - luft) * .03);
     const halt = tot ? klemme(1 - f.tot / .16, 0, 1) : 1; if (halt <= 0) return;
     const B = f.b.becken; qF.copy(F.quaternion); pB.copy(B.position).applyQuaternion(qF).add(F.position); qB.multiplyQuaternions(qF, B.quaternion);
-    if (!tot) this.#beine(f, steh, mische(f.schritt, 1, still));
+    if (!tot) this.#beine(f, steh, mische(f.schritt, 1, still), dt);
     this.#oben(f, dt, halt, inLuft);
   }
 
@@ -205,8 +215,8 @@ export class Figuren {
     const l = f.lage, s = Math.sin(l.blick), c = Math.cos(l.blick), g = f.g;
     f.vv = feder(f.vv, -s * l.vx - c * l.vz, 14, dt); f.vs = feder(f.vs, c * l.vx - s * l.vz, 14, dt); let tempo = Math.hypot(f.vv, f.vs);
     f.luft = feder(f.luft, inLuft ? 1 : 0, inLuft ? 9 : 16, dt); const vy = (l.y - f.altY) / Math.max(dt, .001); f.altY = l.y;
-    if (inLuft) f.fallV = Math.min(0, vy); else { if (f.fallV < -1.5) f.duckV += klemme(-f.fallV * .3, 0, 2.4); f.fallV = 0; }   // Landen: Beine federn ein
-    f.duckV += (-f.duck * 150 - f.duckV * 17) * dt; f.duck = klemme(f.duck + f.duckV * dt, -.04, .34);
+    if (inLuft) f.fallV = Math.min(0, vy); else { if (f.fallV < -1.5) f.duckV += klemme(-f.fallV * .42, 0, 3); f.fallV = 0; }   // Landen: Beine federn ein
+    f.duckV += (-f.duck * 95 - f.duckV * 13) * dt; f.duck = klemme(f.duck + f.duckV * dt, -.04, .34);
     let hz = 0, rz = 0, quer = 0; const laeuft = tempo > .3;
     if (laeuft) {
       const a = Math.atan2(-f.vs, f.vv); if (Math.abs(a) > 1.95) f.rueck = true; else if (Math.abs(a) < 1.3) f.rueck = false;
@@ -222,12 +232,13 @@ export class Figuren {
   }
 
   /* Füße dorthin setzen, wo sie bei dieser Laufrichtung und Schrittweite aufkommen */
-  #beine(f, steh, schritt) {
+  #beine(f, steh, schritt, dt) {
     const b = f.b, tief = f.figur.position.y; q1.setFromAxisAngle(HOCH, f.rest * (1 - steh)); q1.premultiply(qF); q2.copy(qF).invert();   // q1: Laufrichtung
     for (const [os, us, fu, seite] of BEINE) {
       const S = b[os], W = b[us], U = b[fu], h = k1.copy(S.position).applyQuaternion(qB).add(pB), qS = q3.multiplyQuaternions(qB, S.quaternion), knie = k2.copy(W.position).applyQuaternion(qS).add(h), qW = q4.multiplyQuaternions(qS, W.quaternion), kn = k3.copy(U.position).applyQuaternion(qW).add(knie), qU = q5.multiplyQuaternions(qW, U.quaternion);
       a4.subVectors(kn, pB).applyQuaternion(q2);   // Knöchel im Raum der Hüfte
       const ziel = k4.set(a4.x + seite * .04 * steh, 0, seite * .12 * steh).applyQuaternion(qF); a5.set(0, 0, a4.z * schritt).applyQuaternion(q1); ziel.add(a5); ziel.x += pB.x; ziel.z += pB.z; ziel.y = kn.y - tief;
+      this.#halt(f, f.halt[seite > 0 ? 1 : 0], b[seite > 0 ? 'zehenR' : 'zehenL'], kn, qU, ziel, tief, steh, dt);
       a4.set(0, 0, -.25).applyQuaternion(q1); const pol = k5.copy(knie).multiplyScalar(2).sub(h).sub(kn).multiplyScalar(2).add(a4);
       const neu = gelenk(k6, h, ziel, this.mass.schenkel, this.mass.wade, pol);
       a4.subVectors(knie, h).normalize(); a5.subVectors(neu, h).normalize(); q6.setFromUnitVectors(a4, a5); qS.premultiply(q6); qW.premultiply(q6);
@@ -235,6 +246,13 @@ export class Figuren {
       q6.setFromAxisAngle(HOCH, f.rest * .4 * (1 - steh) + (seite > 0 ? -.55 : -.12) * steh); qU.premultiply(q6);
       S.quaternion.copy(q6.copy(qB).invert()).multiply(qS); W.quaternion.copy(q6.copy(qS).invert()).multiply(qW); U.quaternion.copy(q6.copy(qW).invert()).multiply(qU);
     }
+  }
+
+  /* Solange die Zehen am Boden sind, bewegt sich der Fuß genau mit dem Boden, der Unterschied zur Aufnahme verteilt sich auf die Schwungphase */
+  #halt(f, h, zehen, kn, qU, ziel, tief, steh, dt) {
+    a4.copy(zehen.position).applyQuaternion(qU); const x = ziel.x + a4.x, z = ziel.z + a4.z, t = klemme((.08 - (kn.y + a4.y - tief)) / .045, 0, 1) * (1 - steh) * (1 - f.luft);
+    if (h.da) { h.x += (-f.vs * dt - (x - h.ax)) * t; h.z += (f.vv * dt - (z - h.az)) * t; } h.da = true; h.ax = x; h.az = z;
+    const k = Math.exp(-(1 - t) * 14 * dt); h.x = klemme(h.x * k, -.22, .22); h.z = klemme(h.z * k, -.22, .22); ziel.x += h.x; ziel.z += h.z;
   }
 
   /* Ein Glied der Kette pB/qB weiter: gewünschte Drehung gegenüber der Ruhehaltung, halt < 1 mischt zurück zur Bewegung */

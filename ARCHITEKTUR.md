@@ -37,7 +37,7 @@ class Zielhilfe { wende({blick,neig,dBlick,dNeig,auge:[x,y,z],ziele:[{id,x,y,z,v
 ```js
 class WaffenAnsicht { constructor(kamera) async lade(hol)  setze(art, sofort) feuer() laden(dauer) wurf() zoom(0..1)
   bild(dt,{tempo,amBoden,sprint,dBlick,dNeig}) muendung(ziel:Vector3) sichtbar(bool) }  // Waffe in der Hand; modell(art) → Object3D (Kopie, Lauf nach -z, Griff im Ursprung) für figuren.js
-class Effekte { constructor(szene,kamera) spur(von,nach,farbe) muendung(pos,dir) einschlag(pos,normale,stoff:'metall'|'beton'|'holz'|'wasser') treffer(pos,farbe) zerfall(pos,farbe) knall(pos) landung(pos) granate(nr,pos|null) fund(…) bild(dt) }
+class Effekte { constructor(szene,kamera) spur(von,nach,farbe) muendung(pos,dir) einschlag(pos,normale,stoff:'metall'|'beton'|'holz'|'glas'|'schnee'|'erde'|'blatt'|'wasser') treffer(pos,farbe) zerfall(pos,farbe) knall(pos) landung(pos) granate(nr,pos|null) fund(…) bild(dt) }
 ```
 ### `figuren.js`
 ```js
@@ -48,7 +48,7 @@ class Figuren { constructor(szene) async lade(hol, waffenModell:(art)=>Object3D)
 ### `klang.js`
 ```js
 class Klang { entsperre() laut(0..1) hoerer(pos,blick) schuss(art,pos|null) einschlag(stoff,pos) ich(name) /* treffer kopf tot getroffen laden leer wechsel sprung landung fund granate knopf start ende serie */
-  knall(pos) schritt(pos|null,stoff,sprint) umgebung(bool) }  // pos null = eigene Figur
+  knall(pos) schritt(pos|null,stoff,sprint) umgebung(bool) welt('hafen'|'gipfel'|'markt'|'palmen') }  // pos null = eigene Figur
 ```
 ### `netz.js`, `server/local.mjs`
 Raumcode = immer vier Ziffern, '0000' bis '9999', als Text.
@@ -79,12 +79,12 @@ class Bots { constructor({karte,welt,partie,zufall}) tick(dt) } // bewegt alle S
 ```js
 class Hud { constructor(wurzel) zeige(bool) bild({leben,panzer,schutz,munition,magazin,reserve,waffe,granaten,zoom,streuung,visier,rest,modus,punkte,ziel,fuehrung,team,radar:{x,z,blick,punkte:[{x,z,farbe,feind}]},ping,fps})
   treffer(zone,tot) schaden(winkelRelativ) abschuss({von,an,vonFarbe,anFarbe,waffe,kopf,ich}) tot({von,farbe,waffe}|null) wieder(sek) rang(zeilen|null,{titel,rest}) hinweis(text,klein) }
-class Menue { constructor(wurzel, rueckruf:{allein(o) eroeffnen(o) beitreten(code) starten() weiter() verlassen() einstellung() anordnen()}) // o = {modus,stufe,anzahl,minuten}
+class Menue { constructor(wurzel, rueckruf:{allein(o) eroeffnen(o) beitreten(code) starten() weiter() verlassen() einstellung() anordnen()}) // o = {modus,stufe,anzahl,minuten,welt}
   zeige('start'|'raum'|'pause'|'aus') raum({code,link,spieler:[{name,farbe,bot,ich}],gastgeber}) laden(0..1|null, text) meldung(text) }
 ```
 ### `buehne.js`
 ```js
-class Buehne { constructor(leinwand, einst) async lade(karte, fortschritt:(0..1)=>void)  kamera szene hol
+class Buehne { constructor(leinwand, einst) async lade(karte, welt /* Eintrag aus welten.js */, fortschritt:(0..1)=>void)  kamera szene hol   // lade() darf mehrfach laufen und ersetzt die alte Welt
   bild(dt) groesse() sichtfeld(faktor) guete('hoch'|'mittel'|'niedrig') sonne:Vector3 }
 ```
 `hol` ist der gemeinsame GLTFLoader (mit Meshopt). Fertige Welt: `docs/welt/hafen.glb`, Lichtkarten daneben (Format siehe `werkzeug/hafen.py`).
@@ -97,6 +97,54 @@ class Buehne { constructor(leinwand, einst) async lade(karte, fortschritt:(0..1)
 
 ### `spiel.js`, `main.js`
 Fügt alles zusammen: Eingabe → Zielhilfe → `bewege` → Schuss → Partie oder Leitung → Puffer → Bild.
+
+## Welten
+
+`docs/js/welten.js` zählt alle Welten auf (`{id, name, unter, pfad, glb, laden}`). Der Freihafen liegt in `docs/welt/`, die anderen in `docs/welten/<id>/`. Je Ordner: `karte.json`, Weltdatei (`welt.glb`), `licht.json`, `licht.webp`, `himmel.webp`. Vorschaubild fürs Menü: `docs/bilder/welt-<id>.webp` (640×360).
+
+`main.js: nimmWelt(id)` lädt Karte und Bühne, dann `spiel.neueWelt(karte, welt)`. Der Gastgeber wählt die Welt (`o.welt` aus dem Menü), Gäste bekommen sie im Wartezimmer (`warte.welt`) und laden sie dort schon. Wer mit einer anderen Welt ankommt, erhält `{m:'welt', welt}`, lädt und meldet sich neu an.
+
+### `karte.json`
+| Feld | Bedeutung |
+|---|---|
+| `id`, `name` | wie in `welten.js` |
+| `grenzen` | `{x:[a,b], z:[a,b], y:[a,b]}` begehbares Rechteck |
+| `koerper` | `[{id, art, form:'quader'\|'rampe', x,y,z, b,h,t, dreh, …}]`: Mitte der Grundfläche, Maße b (x) h (y) t (z), dreh um y. Rampe steigt entlang der eigenen +x-Achse. `art:'unsichtbar'` hält Figuren auf, Schüsse nicht. `radar:0` blendet aus der Minikarte aus. Zusätzliche Felder nach Bedarf der Welt |
+| `spawns` | `[{x,y,z,blick,team:0\|1\|-1}]`, je Team mindestens 5, neutral mindestens 4 |
+| `fundorte` | `[{id, art:'leben'\|'panzer'\|'granaten'\|'schrot'\|'praezision', x,y,z, zeit}]` |
+| `sonne` | Richtung ZUM Hauptlicht (Sonne oder Mond), Länge 1 |
+| `wasser` | `null` oder `{vorn, hoehe}`: nördlich von z = vorn liegt Wasser |
+| `boden` | Stoff der Ebene y = 0. Der Boden ist überall 0, tiefer geht es nicht |
+| `stoffe` | `{art: stoff}` für Einschlag, Schritt, Ton, sonst `metall`. Stoffe: `metall beton holz glas schnee erde blatt` |
+| `flug` | mindestens 3 Punkte `[x,y,z,blick,neig]`, Rundfahrt hinter dem Menü, wird als Schleife weich verbunden (11 s je Stück). `blick` darf zwischen Nachbarn nicht über ±π springen |
+| `stimmung` | siehe unten |
+
+### `stimmung` (Bühne und Klang)
+Alles außer `klang` ist wahlfrei, ohne Angabe gelten die Werte des Hafens (`LICHT` in `himmel.js`).
+```js
+{ klang: 'hafen'|'gipfel'|'markt'|'palmen',
+  sonne: [r,g,b],        // Bestrahlung einer dem Hauptlicht zugewandten Fläche, für Figuren, Waffe, Schatten und Glanz
+  himmel: .48,           // Faktor auf das Himmelsfoto        himmelRoh: true = Foto so zeigen, ohne die Abendfärbung des Hafens
+  scheibe: 1,            // Sonnen- oder Mondscheibe im Himmel, 0 = keine
+  dunst: { kuehl:[r,g,b], warm:[r,g,b], hof:[r,g,b], dichte: .0014 },   // Farbe von der Sonne weg, zu ihr hin, Hof um sie
+  belichtung: 1.3, ton: { satt: 1.16, schatten:[.95,1,1.09], licht:[1.05,1,.92] },
+  lichtfaktor: 1,        // Faktor auf die gebackene Lichtkarte
+  teilen: true,          // Lichtkarte in Sonne und Rest zerlegen (Schatten der Figuren im Sonnenlicht). false bei Nacht mit vielen Lampen
+  nass: 0..1,            // Pfützen und nasser Glanz auf Stoffen, deren Name mit "boden" beginnt; 0 = trocken
+  wetter: null | { art:'schnee'|'regen'|'blueten'|'pollen', menge: 0..1, wind:[x,z] },   // fällt nicht in "innen"
+  innen: [[x0,y0,z0,x1,y1,z1], …],       // höchstens 8 Räume: kein Wetter, trockener Boden, gedämpfte Spiegelung
+  bahnen: [{ von:[x0,z0,x1,z1], y, tiefe }],   // Lichtbahnen: Öffnung auf Höhe y, von dort in Richtung des Hauptlichts bis zum Boden (höchstens 6)
+  spiegel: { ort:[x,y,z], kasten:[x0,x1,z0,z1] },   // Aufnahmeort der Umgebungsspiegelung und Wände, auf die sie bezogen wird
+  lampen: [{ ort:[x,y,z], farbe:[r,g,b], staerke, weite }],   // bis 40; die stärksten in der Nähe beleuchten Figuren und Waffe (die feste Welt hat ihr Licht aus der Lichtkarte)
+  voegel: 0|1 }
+```
+
+### Bauen
+1. `werkzeug/karte-<id>.mjs` schreibt die Karte (mit `schreibe()` aus `pruefe-karte.mjs`), `node werkzeug/pruefe-karte.mjs <id>` prüft sie: Startpunkte, Wege, Kämpfe der Bots, dazu die Draufsicht `werkzeug/karte-<id>.svg`.
+2. `werkzeug/<id>.py` baut Netz, Texturen und Licht mit dem Baukasten `werkzeug/weltbau.py`.
+3. `node werkzeug/lizenzen.mjs && node werkzeug/version.mjs`, `node --test tests/*.test.mjs`.
+
+Obergrenzen je Welt: `welt.glb` 6 MB, `licht.webp` 1 MB, `himmel.webp` 350 kB, 120 000 Dreiecke, 45 Zeichenaufrufe.
 
 ## Dateien
 `werkzeug/karte.mjs` erzeugt `docs/welt/karte.json` (einzige Quelle für Maße). Modelle: `docs/modelle/*.glb`, Meshopt + WebP. Fremde Modelle mit Quelle und Lizenz in `docs/lizenzen.json` (`[{datei,titel,urheber,url,lizenz,geaendert}]`).

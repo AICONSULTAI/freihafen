@@ -297,6 +297,12 @@ export class Bots {
   }
 
   /* Wohin, wenn niemand zu sehen ist */
+  /* Ein begehbarer Ort nahe der Mitte: der mittigste von vier zufälligen */
+  mitte() {
+    const n = this.netz, g = this.karte.grenzen, mx = (g.x[0] + g.x[1]) / 2, mz = (g.z[0] + g.z[1]) / 2; let best = -1, d = 1e9;
+    for (let i = 0; i < 4; i++) { const a = n.liste[this.zufall() * n.liste.length | 0], e = Math.hypot(n.x[a] - mx, n.z[a] - mz); if (e < d) { d = e; best = a; } }
+    return n.punkt(best);
+  }
   bummeln(s, b) {
     const a = b.absicht;
     if (a && this.t - a.seit < 14 && Math.hypot(a.x - s.x, a.z - s.z) > 1.3) return;
@@ -307,7 +313,7 @@ export class Bots {
       if (nutzen > 0) wahl.push([f, nutzen * 14 / (14 + Math.hypot(f.x - s.x, f.z - s.z))]);
     });
     /* die Mitte zieht, sonst verliert man sich */
-    wahl.push([{ x: this.w(-11, 11), y: 0, z: this.w(-12, 8) }, 1.6], [netz.punkt(netz.liste[this.zufall() * netz.liste.length | 0]), .8]);
+    wahl.push([this.mitte(), 1.6], [netz.punkt(netz.liste[this.zufall() * netz.liste.length | 0]), .8]);
     for (const z of this.partie.spieler.values()) if (z.lebt && this.feind(s, z)) wahl.push([{ x: z.x + this.w(-7, 7), y: z.y, z: z.z + this.w(-7, 7) }, .3]);
     let r = this.zufall() * wahl.reduce((n, w) => n + w[1], 0);
     for (const [ort, g] of wahl) if ((r -= g) <= 0) { b.absicht = null; this.gehe(s, b, ort); return; }

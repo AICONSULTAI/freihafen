@@ -2,13 +2,13 @@
    Körper: um y gedrehte Quader und Keile. Lokal: lx = dx*c - dz*s, lz = dx*s + dz*c. */
 import { FIGUR, BEWEGUNG, klemme } from './konfig.js';
 
-const ZELLE = 4, TEIL = 1 / 60, HAFT = .32, KAI = -20.4, WASSER = -1;
+const ZELLE = 4, TEIL = 1 / 60, HAFT = .32;
 const BODEN = { id: -1, art: 'boden' }, SEE = { id: -2, art: 'wasser' };
 const { radius: R, hoehe: H, stufe: STUFE } = FIGUR;
 
 export class Welt {
   constructor(karte) {
-    this.grenzen = karte.grenzen;
+    this.grenzen = karte.grenzen; this.wasser = karte.wasser || null;   // {vorn, hoehe}: nördlich von z = vorn liegt Wasser
     this.koerper = karte.koerper.map(k => {
       const c = Math.cos(k.dreh), s = Math.sin(k.dreh), hb = k.b / 2, ht = k.t / 2;
       return { k, x: k.x, z: k.z, y0: k.y, y1: k.y + k.h, h: k.h, hb, ht, c, s, rampe: k.form === 'rampe', luft: k.art === 'unsichtbar',
@@ -120,7 +120,7 @@ export class Welt {
     let nx = this.n[0], ny = this.n[1], nz = this.n[2];
     if (dy < 0 && oy >= 0) {
       let tb = -oy / dy, stoff = BODEN;
-      if (oz + dz * tb < KAI) { tb = (WASSER - oy) / dy; stoff = SEE; }
+      if (this.wasser && oz + dz * tb < this.wasser.vorn) { tb = (this.wasser.hoehe - oy) / dy; stoff = SEE; }
       if (tb < t) { t = tb; koerper = stoff; nx = 0; ny = 1; nz = 0; }
     }
     return koerper && { t, x: ox + dx * t, y: oy + dy * t, z: oz + dz * t, nx, ny, nz, koerper };

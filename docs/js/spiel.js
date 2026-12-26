@@ -7,8 +7,6 @@ import { Partie } from './partie.js';
 import { Bots } from './ki.js';
 import { Puffer, packe, entpacke } from './abgleich.js';
 
-const STOFF = { kiste: 'holz', regal: 'holz', barriere: 'beton', hallenwand: 'beton', bordstein: 'beton', boden: 'beton', wasser: 'wasser', reifen: 'holz' };
-const stoff = k => (k ? STOFF[k.art] || 'metall' : 'beton');
 const v = new Vector3(), v2 = new Vector3(), runde2 = z => Math.round(z * 100) / 100;
 
 export class Spiel {
@@ -16,6 +14,12 @@ export class Spiel {
     Object.assign(this, teile);   // buehne karte welt figuren waffen effekte klang hud steuerung hilfe einst beiRaum beiEnde
     this.zeit = 0; this.laeuft = false; this.leitung = null; this.pause = false;
   }
+
+  /* Andere Welt: Karte und Kollision tauschen. Nur zwischen zwei Runden. */
+  neueWelt(karte, welt) { this.ende(); this.karte = karte; this.welt = welt; this.hud.karte(karte); this.klang.welt?.(karte.stimmung?.klang || 'hafen'); }
+  /* Stoff eines Körpers für Einschlag, Schritt und Ton: metall beton holz glas schnee erde blatt wasser */
+  stoff(k) { return !k || k.art === 'boden' ? this.karte.boden || 'beton' : k.art === 'wasser' ? 'wasser' : this.karte.stoffe?.[k.art] || 'metall'; }
+  unter(x, y, z) { const h = this.welt.strahl(x, y + .3, z, 0, -1, 0, 1.2); return this.stoff(h?.koerper); }
 
   /* ---------- Anfang und Schluss ---------- */
   /* gaeste: Map(Leitungs-id → {name}) aus dem Wartezimmer */
@@ -50,12 +54,12 @@ export class Spiel {
   _gastDa(von, name) { const id = this.partie.beitritt(name); if (id < 0) { this.leitung.sende({ m: 'voll' }, { an: von, sicher: true }); return; } this.gaeste.set(von, id); this._raum(); }
   _gastWeg(von) { const id = this.gaeste.get(von); if (id === undefined) return; this.gaeste.delete(von); this.partie.austritt(id); this._raum(); }
   _raum() {
-    const s = [...this.partie.spieler.values()].map(p => [p.id, p.name, p.bot ? 1 : 0, p.team, p.farbe]), r = { m: 'raum', modus: this.modus, laeuft: 1, s };
+    const s = [...this.partie.spieler.values()].map(p => [p.id, p.name, p.bot ? 1 : 0, p.team, p.farbe]), r = { m: 'raum', welt: this.karte.id, modus: this.modus, laeuft: 1, s };
     this._nimmRaum(r); if (this.leitung) for (const [von, id] of this.gaeste) this.leitung.sende({ ...r, ich: id }, { an: von, sicher: true });
   }
   _vomGast(von, p) {
     if (!p || typeof p !== 'object') return; const id = this.gaeste.get(von);
-    if (p.m === 'moin') { if (p.proto !== PROTO) this.leitung.sende({ m: 'alt' }, { an: von, sicher: true }); else if (id === undefined) this._gastDa(von, String(p.name || 'Gast').slice(0, 14)); return; }
+    if (p.m === 'moin') { if (p.proto !== PROTO) this.leitung.sende({ m: 'alt' }, { an: von, sicher: true }); else if (p.welt !== this.karte.id) this.leitung.sende({ m: 'welt', welt: this.karte.id }, { an: von, sicher: true }); else if (id === undefined) this._gastDa(von, String(p.name || 'Gast').slice(0, 14)); else this._raum(); return; }
     if (id === undefined) return;
     if (p.m === 'l' && Array.isArray(p.l)) { const l = p.l; this.partie.lage(id, { x: l[0], y: l[1], z: l[2], vx: l[3], vy: l[4], vz: l[5], blick: l[6], neig: l[7], amBoden: !!(l[8] & 1), sprint: !!(l[8] & 2), zoom: !!(l[8] & 4), waffe: l[9], startNr: l[10] }); }
     else if (p.m === 's') this.partie.schuss(id, p); else if (p.m === 'g') this.partie.granate(id, p); else if (p.m === 'p') this.leitung.sende({ m: 'q', t: p.t }, { an: von });
@@ -139,7 +143,7 @@ export class Spiel {
   _einschlag(a, n, ton) {
     const dx = n[0] - a[0], dy = n[1] - a[1], dz = n[2] - a[2], l = Math.hypot(dx, dy, dz) || 1, t = Math.max(0, l - .6), h = this.welt.strahl(a[0] + dx / l * t, a[1] + dy / l * t, a[2] + dz / l * t, dx / l, dy / l, dz / l, 1);
     if (!h) return;
-    const s = stoff(h.koerper); this.effekte.einschlag(v2.set(h.x, s === 'wasser' ? -1.55 : h.y, h.z), { x: h.nx, y: h.ny, z: h.nz }, s); if (ton) this.klang.einschlag(s, [h.x, h.y, h.z]);
+    const s = this.stoff(h.koerper); this.effekte.einschlag(v2.set(h.x, s === 'wasser' ? h.y + .05 : h.y, h.z), { x: h.nx, y: h.ny, z: h.nz }, s); if (ton) this.klang.einschlag(s, [h.x, h.y, h.z]);
   }
 
   /* ---------- Schießen ---------- */
@@ -192,7 +196,7 @@ export class Spiel {
       const p = this.leute.get(id); Object.assign(q, l); q.gegner = this.modus !== 'teams' || p.team !== ich?.team;
       if (i++ % 6 === this.pruef) { const k = this.buehne.kamera.position; q.sicht = q.lebt && this.welt.sicht(k.x, k.y, k.z, q.x, q.y + 1.5, q.z); q.sonne = this.buehne.sonneAn(this.welt, q.x, q.y + 1.1, q.z); this.figuren.sichtbar?.(id, q.sicht); }
       q.licht += (q.sonne - q.licht) * Math.min(1, dt * 8); this.figuren.licht(id, q.licht); this.figuren.setze(id, q);
-      if (q.lebt && q.amBoden) { q.weg += Math.hypot(q.vx, q.vz) * dt; if (q.weg > (q.sprint ? 2.5 : 2)) { q.weg = 0; if (Math.hypot(q.x - this.f.x, q.z - this.f.z) < 22) this.klang.schritt([q.x, q.y, q.z], q.y > 1 ? 'metall' : 'beton', q.sprint); } }
+      if (q.lebt && q.amBoden) { q.weg += Math.hypot(q.vx, q.vz) * dt; if (q.weg > (q.sprint ? 2.5 : 2)) { q.weg = 0; if (Math.hypot(q.x - this.f.x, q.z - this.f.z) < 22) this.klang.schritt([q.x, q.y, q.z], this.unter(q.x, q.y, q.z), q.sprint); } }
     }
     for (const id of this.fremd.keys()) if (!lagen.has(id) || !this.leute.has(id)) this.fremd.delete(id);
     this.figuren.bild(dt, this.buehne.kamera);
@@ -215,10 +219,10 @@ export class Spiel {
     const zoomt = e.zoom && !this.laedtBis && this.zeit > this.wechselBis; this.zoom = klemme(this.zoom + (zoomt ? dt : -dt) / .16, 0, 1);
     this.sprintet = !!e.sprint && !feuer && !zoomt && e.vor > .3 && f.amBoden;
     /* Laufen */
-    const vy = f.vy; bewege(this.welt, f, { vor: e.vor, seit: e.seit, blick: this.blick, sprint: this.sprintet, zoom: this.zoom > .5, springen: !!e.springen }, dt); const tempo = Math.hypot(f.vx, f.vz), unten = f.y > 1 ? 'metall' : 'beton';
+    const vy = f.vy; bewege(this.welt, f, { vor: e.vor, seit: e.seit, blick: this.blick, sprint: this.sprintet, zoom: this.zoom > .5, springen: !!e.springen }, dt); const tempo = Math.hypot(f.vx, f.vz);
     if (e.springen && this.warAmBoden && !f.amBoden) this.klang.ich('sprung');
     if (f.amBoden && !this.warAmBoden && vy < -3) { this.klang.ich('landung'); this.effekte.landung(v.set(f.x, f.y, f.z)); this.buehne.stoss(klemme(-vy / 30, 0, .4)); } this.warAmBoden = f.amBoden;
-    if (f.amBoden) { this.schritt += tempo * dt; if (this.schritt > (this.sprintet ? 2.5 : 2)) { this.schritt = 0; this.klang.schritt(null, unten, this.sprintet); } }
+    if (f.amBoden) { this.schritt += tempo * dt; if (this.schritt > (this.sprintet ? 2.5 : 2)) { this.schritt = 0; this.klang.schritt(null, this.unter(f.x, f.y, f.z), this.sprintet); } }
     if (feuer && this.zeit >= this.naechster && this.zeit > this.wechselBis) { this.naechster = Math.max(this.naechster, this.zeit - dt); this._schuss(); }
   }
   _kamera(dt, e) {

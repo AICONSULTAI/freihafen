@@ -61,7 +61,11 @@ const fundorte = [
 for (const k of K) for (const n of ['x', 'y', 'z', 'b', 'h', 't', 'dreh']) k[n] = +k[n].toFixed(4);
 /* Richtung ZUR Sonne: über dem Wasser, tief */
 const hoehe = 17 * Math.PI / 180, azimut = 27 * Math.PI / 180;
-const karte = { name: 'Containerhafen', grenzen: { x: [-32, 32], z: [-20.3, 22], y: [-1, 20] }, sonne: [-Math.sin(azimut) * Math.cos(hoehe), Math.sin(hoehe), -Math.cos(azimut) * Math.cos(hoehe)].map(v => +v.toFixed(4)), koerper: K, spawns, fundorte };
+/* Was die Bühne, der Klang und die Einschläge wissen müssen. Format siehe ARCHITEKTUR.md, Abschnitt Welten */
+const wasser = { vorn: -20.4, hoehe: -1.6 }, boden = 'beton', stoffe = { kiste: 'holz', regal: 'holz', reifen: 'holz', barriere: 'beton', hallenwand: 'beton', bordstein: 'beton' };
+const flug = [[3, 3.1, 9.5, .05, .02], [11.4, 3.4, 8, .5, .02], [8, 2.7, 5, .62, .03], [-4, 3.3, 5.6, .32, .02]], halle = [-11, 0, 10, 11, 6, 22];
+const stimmung = { klang: 'hafen', nass: 1, voegel: 1, innen: [halle], spiegel: { ort: [0, 2.2, -3], kasten: [-32, 32, -40, 22] } };
+const karte = { id: 'hafen', name: 'Freihafen', wasser, boden, stoffe, flug, stimmung, grenzen: { x: [-32, 32], z: [-20.3, 22], y: [-1, 20] }, sonne: [-Math.sin(azimut) * Math.cos(hoehe), Math.sin(hoehe), -Math.cos(azimut) * Math.cos(hoehe)].map(v => +v.toFixed(4)), koerper: K, spawns, fundorte };
 const wurzel = path.resolve(import.meta.dirname, '..');
 fs.writeFileSync(path.join(wurzel, 'docs/welt/karte.json'), '{\n' + Object.entries(karte).map(([k, v]) => `"${k}": ${Array.isArray(v) && typeof v[0] === 'object' ? '[\n' + v.map(e => JSON.stringify(e)).join(',\n') + '\n]' : JSON.stringify(v)}`).join(',\n') + '\n}\n');
 const F = { container40: '#c96', container20: '#da7', stahlrampe: '#8af', hallentreppe: '#8af', steg: '#5cf', podest: '#5cf', dach: '#0001', oberlicht: '#0cf2', unsichtbar: '#f002', lastwagen: '#777', stapler: '#e62', offendach: '#9cf6' };
