@@ -44,6 +44,7 @@ npm test                                      # Physik, Regeln, Bots, Zielhilfe,
 node tests/spiel-browser.mjs                  # ganze Runden im Browser, allein und zu zweit (Playwright)
 node tests/netz-browser.mjs                   # Verbindungen mit drei Seiten
 node tests/handy-browser.mjs                  # der Weg am Handy mit Fingertipps
+node tests/schirm-browser.mjs                 # Stick und Knöpfe bleiben am Platz: Zoom, Daumen, Drehen, Tastatur
 node tests/welten-browser.mjs                 # alle Welten laden, wechseln, als Gast nachladen
 node werkzeug/pruefe-karte.mjs gipfel         # Karte einer Welt prüfen, malt die Draufsicht
 ```

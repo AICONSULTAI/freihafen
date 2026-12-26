@@ -60,13 +60,12 @@
 
 /* ---- Stick ---- */
 .st-stick, .st-knauf, .st-riegel { opacity: calc(var(--deckung) * .55); transition: opacity .2s; will-change: transform; }
-.st-stick, .st-knauf { filter: drop-shadow(0 0 2px rgba(6, 16, 26, .8)) drop-shadow(0 0 7px rgba(6, 16, 26, .45)); }   /* dunkler Hof, damit der Stick auch vor Schnee zu sehen ist */
 .steuerung:not(.st-laeuft) > :is(.st-stick, .st-knauf) { transition: opacity .2s, transform .16s ease-out; }
 .st-laeuft > :is(.st-stick, .st-knauf), .st-auto > :is(.st-stick, .st-knauf) { opacity: max(var(--deckung), .5); transition: opacity .06s; }
-.st-ring { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgb(14 26 36 / .1) 40%, rgb(14 26 36 / .42)); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .5), 0 0 .1em rgb(0 0 0 / .25); }
+.st-ring { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgb(14 26 36 / .1) 40%, rgb(14 26 36 / .42)); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .5), 0 0 0 1.5px rgb(6 16 26 / .5), 0 0 9px 2px rgb(6 16 26 / .42); }   /* dunkler Hof, damit der Stick auch vor Schnee zu sehen ist */
 .st-ring svg { position: absolute; left: 50%; top: .035em; width: .2em; height: .2em; margin-left: -.1em; opacity: .75; stroke-width: 2.4; }
-.st-knauf i { position: absolute; width: .44em; height: .44em; margin: -.22em; border-radius: 50%; background: radial-gradient(circle at 50% 22%, #fff, rgb(214 224 232 / .92) 60%, rgb(170 186 198 / .92)); box-shadow: 0 .03em .1em rgb(0 0 0 / .4), inset 0 0 0 1px rgb(255 255 255 / .8); }
-.st-sprint .st-ring { box-shadow: inset 0 0 0 2.5px var(--feuer), 0 0 .16em rgb(255 122 26 / .5); }
+.st-knauf i { position: absolute; width: .44em; height: .44em; margin: -.22em; border-radius: 50%; background: radial-gradient(circle at 50% 22%, #fff, rgb(214 224 232 / .92) 60%, rgb(170 186 198 / .92)); box-shadow: 0 0 0 1.5px rgb(6 16 26 / .4), 0 .03em .1em rgb(0 0 0 / .5), inset 0 0 0 1px rgb(255 255 255 / .8); }
+.st-sprint .st-ring { box-shadow: inset 0 0 0 2.5px var(--feuer), 0 0 0 1.5px rgb(6 16 26 / .4), 0 0 .16em rgb(255 122 26 / .5); }
 .st-sprint .st-ring svg { color: var(--feuer); opacity: 1; }
 .steuerung > .st-riegel { opacity: 0; transition: opacity .12s; }
 .st-riegel svg { position: absolute; width: .3em; height: .3em; margin: -.15em; padding: .055em; box-sizing: border-box; border-radius: 50%; background: rgb(14 26 36 / .6); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .6); stroke-width: 2.4; transition: transform .12s, background-color .12s; }
@@ -81,7 +80,7 @@
 .st-bau .st-wahl::before { content: ''; position: absolute; inset: -6px; border-radius: 1em; border: 2px dashed var(--hell); }
 .st-bau .st-wechsel.st-wahl::before { border-radius: .3em; }
 .st-bau .st-eng .st-glas { box-shadow: inset 0 0 0 2.5px #ff4b52; }
-.st-tafel { position: fixed; z-index: 81; left: 50%; top: 34%; transform: translate(-50%, -50%); width: 252px; box-sizing: border-box; padding: 12px 14px 14px; border-radius: 14px; color: #f5f8fa; background: rgb(12 26 36 / .94); box-shadow: 0 0 0 1px rgb(255 255 255 / .16), 0 10px 30px rgb(0 0 0 / .4); font: 500 14px/1.35 Sofia, system-ui, sans-serif; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.st-tafel { position: fixed; z-index: 81; left: 50%; top: 34%; transform: translate(-50%, -50%); width: 252px; box-sizing: border-box; padding: 12px 14px 14px; border-radius: 14px; color: #f5f8fa; background: rgb(12 26 36 / .94); box-shadow: 0 0 0 1px rgb(255 255 255 / .16), 0 10px 30px rgb(0 0 0 / .4); font: 500 14px/1.35 Sofia, system-ui, sans-serif; touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; }
 .st-tafel.st-blass { opacity: .16; pointer-events: none; }
 .st-tafel p { margin: 0 0 6px; cursor: move; touch-action: none; } .st-tafel p b { display: block; font-size: 16px; } .st-tafel p span { opacity: .78; }
 .st-tafel label { display: flex; align-items: center; gap: 10px; height: 40px; } .st-tafel label i { font-style: normal; } .st-tafel output { width: 46px; text-align: right; font-variant-numeric: tabular-nums; }

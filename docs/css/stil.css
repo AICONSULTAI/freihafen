@@ -13,8 +13,8 @@
 *, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--nacht); }
-body { position: fixed; inset: 0; color: var(--papier); font: 500 1rem/1.3 Sofia, 'Arial Narrow', sans-serif; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
-button, input { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; } button { cursor: pointer; touch-action: manipulation; } input { user-select: text; -webkit-user-select: text; } :disabled { cursor: default; }
+body { position: fixed; inset: 0; color: var(--papier); font: 500 1rem/1.3 Sofia, 'Arial Narrow', sans-serif; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; user-select: none; -webkit-user-select: none; touch-action: pan-x pan-y; }
+button, input { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; } button { cursor: pointer; touch-action: pan-x pan-y; } input { user-select: text; -webkit-user-select: text; } :disabled { cursor: default; }
 :focus-visible { outline: .19rem solid var(--papier); outline-offset: .16rem; } ol { list-style: none; } a { color: inherit; }
 h1, h2, .taste, .code, .ziffern b { font-family: Schablone, Impact, sans-serif; font-weight: 400; }
 h1, h2, .code { pointer-events: none; }   /* ihre Schriftkästen ragen weit über die Zeile hinaus und fingen sonst Tipps ab */

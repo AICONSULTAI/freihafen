@@ -7,6 +7,7 @@ const G = Math.PI / 180;
 const WISCHEN = 120 / 422 * G, HOCH = .85, MAUS = .0021;
 const TOT = .12, VOLL = .86;                                  // Stick: tote Zone, ab hier volles Tempo
 const SPRINT_AN = 1.22, SPRINT_AUS = 1.02, SCHLOSS = 1.52;    // in Stick-Radien über der Mitte
+const WANDERN = .55, STICK_OBEN = .36;                        // so weit darf der Stick dem Daumen folgen (in Radien); höher als dieser Anteil des Schirms sitzt er nie
 const PAD_TOT = .14, PAD_TEMPO = 185 * G;
 
 /* e = Ecke (o/u + l/r), x/y = Mitte ab Ecke, g = Höhe, b = Breite, starr = wird für Linkshänder nicht gespiegelt,
@@ -87,10 +88,23 @@ export class Steuerung {
     this.el.classList.toggle('st-links', !!e.links); this.miss(); this.kreiselRegeln(tipp);
   }
 
+  /* Stimmt noch alles? Vergleicht Schirm und Feuerknopf mit dem, was zuletzt gelegt wurde, und legt sonst neu */
+  pruefe() {
+    const r = this.el.getBoundingClientRect(), S = this.schirm, o = this.ort.feuer; if (!S || !o || r.width !== S.w || r.height !== S.h || r.left !== S.l || r.top !== S.o) return this.miss();
+    if (this.bau) return; const k = this.knopf.feuer.getBoundingClientRect(); if (Math.abs(k.left + k.width / 2 - r.left - o.x) > 1.5 || Math.abs(k.top + k.height / 2 - r.top - o.y) > 1.5) this.miss();
+  }
+  /* Vergrößerte oder von der Tastatur verschobene Seite zurücksetzen */
+  gerade() {
+    const v = globalThis.visualViewport, a = document.activeElement, tippt = a && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== 'range'; if (tippt) { if (!this.aktiv) return; a.blur(); }
+    if (scrollX || scrollY) scrollTo(0, 0); const D = document.scrollingElement; if (D && (D.scrollTop || D.scrollLeft)) D.scrollTop = D.scrollLeft = 0; if (document.body.scrollTop || document.body.scrollLeft) document.body.scrollTop = document.body.scrollLeft = 0;
+    if (!v || v.scale < 1.01) return; const m = document.querySelector('meta[name=viewport]'), alt = m.content; if (this.richtet) return; this.richtet = true;   // ein geänderter Eintrag lässt den Browser neu ansetzen
+    m.content = 'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1.001'; setTimeout(() => { m.content = alt; this.richtet = false; }, 60);
+  }
+
   /* Schirm ausmessen und alles an seinen Platz setzen */
   miss() {
     const r = this.el.getBoundingClientRect(), c = getComputedStyle(this.fuehler), p = s => parseFloat(c['padding' + s]) || 0;
-    if (!r.width) return;
+    if (!r.width || (this.schirm && (r.width < 240 || r.height < 110))) return;   // Zwischenstand beim Drehen oder mit offener Tastatur
     this.schirm = { l: r.left, o: r.top, w: r.width, h: r.height, rl: p('Left'), rr: p('Right'), ro: p('Top'), ru: Math.min(p('Bottom'), 14) };
     this.mass = klemme(Math.min(Math.max(r.width, r.height) / 667, Math.min(r.width, r.height) / 375), .82, 1.25) * klemme(this.einst.knopf || 1, .6, 1.6);
     for (const k in LAGE) this.lege(k);
@@ -119,7 +133,7 @@ export class Steuerung {
   /* ---------- An und aus ---------- */
   an() {
     if (this.aktiv) return; this.aktiv = true; this.losAlle(); this.leere();
-    this.el.classList.add('st-an'); this.miss(); this.kreiselRegeln();
+    this.el.classList.add('st-an'); this.miss(); this.spaeter(); this.kreiselRegeln();
     this.padAlt = this.pad()?.buttons.map(b => b.pressed) || [];
     if (this.art === 'maus') this.fange();
   }
@@ -144,17 +158,23 @@ export class Steuerung {
 
   /* ---------- Finger ---------- */
   lausche() {
-    const el = this.el, nein = e => { if (this.aktiv || this.bau) e.preventDefault(); };
+    const el = this.el, nein = e => { if (this.aktiv || this.bau) e.preventDefault(); }, nie = e => { if (e.cancelable) e.preventDefault(); };
+    // Zwei Finger dürfen die Seite nie vergrößern, auch nicht im Menü: am iPhone käme man im Spiel nicht mehr zurück
+    for (const n of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(n, nie, { passive: false });
+    document.addEventListener('touchmove', e => { if (e.touches.length > 1) nie(e); }, { passive: false });
     // iOS: hält Doppeltipp-Zoom, Lupe, Auswahl und Randwischen fern
     el.addEventListener('touchstart', nein, { passive: false }); el.addEventListener('touchmove', nein, { passive: false }); el.addEventListener('contextmenu', nein);
-    for (const n of ['gesturestart', 'gesturechange', 'selectstart', 'dragstart']) document.addEventListener(n, nein, { passive: false });
+    for (const n of ['selectstart', 'dragstart']) document.addEventListener(n, nein, { passive: false });
     el.addEventListener('pointerdown', e => this.runter(e));
     addEventListener('pointermove', e => this.zieht(e)); addEventListener('pointerup', e => this.hoch(e)); addEventListener('pointercancel', e => this.hoch(e, true));
     // Falls ein System-Wisch das Loslassen verschluckt: kein Finger mehr auf dem Glas heißt alles los
     addEventListener('touchend', e => { if (!e.touches.length) for (const id of [...this.finger.keys()]) this.hoch({ pointerId: id }, true); if (this.kreiselOffen) this.kreiselRegeln(true); });
     const weg = () => { this.losAlle(); this.kurz = {}; };
     addEventListener('blur', weg); addEventListener('pagehide', weg); document.addEventListener('visibilitychange', () => { if (document.hidden) weg(); });
-    new ResizeObserver(() => { const r = el.getBoundingClientRect(), S = this.schirm; if (S?.w !== r.width || S?.h !== r.height) this.miss(); }).observe(el);
+    new ResizeObserver(() => this.pruefe()).observe(el);
+    // Drehen, Vollbild, Tastatur zu: manche Browser melden die neue Größe verspätet, darum mehrmals nachsehen
+    const spaeter = () => { for (const ms of [0, 150, 500, 1200]) setTimeout(() => { this.gerade(); this.pruefe(); }, ms); };
+    for (const n of ['orientationchange', 'pageshow', 'resize']) addEventListener(n, spaeter); document.addEventListener('fullscreenchange', spaeter); document.addEventListener('focusout', spaeter); this.spaeter = spaeter;
     this.lauscheMaus();
   }
   runter(e) {
@@ -167,7 +187,8 @@ export class Steuerung {
     else if (laufseite) {
       const s = this.stick, fest = this.einst.stick === 'fest';
       if (s.id !== null || (fest && Math.hypot(x - this.ort.stick.x, y - this.ort.stick.y) > s.r * 1.7)) return;
-      f.stick = true; s.id = e.pointerId; s.auto = s.sprint = s.schloss = false; if (!fest) { s.x = x; s.y = y; }
+      if (!fest && y < S.h * STICK_OBEN - s.r) return;   // oben links liegt das Radar
+      f.stick = true; s.id = e.pointerId; s.auto = s.sprint = s.schloss = false; if (!fest) { s.x = s.x0 = x; s.y = s.y0 = Math.max(y, S.h * STICK_OBEN); }
       this.finger.set(e.pointerId, f); this.malStick();
     } else this.finger.set(e.pointerId, f);
   }
@@ -212,9 +233,12 @@ export class Steuerung {
     const s = this.stick, f = this.finger.get(s.id), fest = this.einst.stick === 'fest';
     if (!f?.stick) return s.auto ? [1, 0] : [0, 0];
     let dx = f.x - s.x, dy = f.y - s.y, d = Math.hypot(dx, dy); const auf = d ? -dy / d : 0;
-    if (!fest) {   // wandert mit; nach oben bleibt Raum für Sprint und Schloss
+    if (!fest) {   // wandert ein kleines Stück mit; nach oben bleibt Raum für Sprint und Schloss
       const leine = s.r * mische(1.04, 1.95, glatt((auf - .62) / .28));
-      if (d > leine) { const z = 1 - leine / d; s.x += dx * z; s.y += dy * z; dx = f.x - s.x; dy = f.y - s.y; d = leine; }
+      if (d > leine) {
+        const z = 1 - leine / d; let wx = s.x + dx * z - s.x0, wy = s.y + dy * z - s.y0; const w = Math.hypot(wx, wy), max = s.r * WANDERN; if (w > max) { wx *= max / w; wy *= max / w; }
+        s.x = s.x0 + wx; s.y = Math.max(s.y0 + wy, this.schirm.h * STICK_OBEN); dx = f.x - s.x; dy = f.y - s.y; d = Math.hypot(dx, dy);
+      }
     }
     const S = this.schirm, rand = (platz, r) => (fest ? r : klemme(platz - 5, 24, r));   // am Schirmrand reicht ein kürzerer Weg
     const nx = dx / rand(dx < 0 ? s.x : S.w - s.x, s.r), ny = dy / rand(dy < 0 ? s.y : S.h - s.y, s.r), m = Math.hypot(nx, ny);
@@ -313,6 +337,7 @@ export class Steuerung {
   /* ---------- Je Bild ---------- */
   lese(dt = 1 / 60) {
     const p = this.lesePad(dt), t = c => this.tasten.has(c), s = this.stick;
+    if ((this.nachsehen = (this.nachsehen || 0) + dt) > 1) { this.nachsehen = 0; this.gerade(); this.pruefe(); }   // einmal je Sekunde
     let [vor, seit] = this.laufe(); this.malStick();
     let tv = (t('KeyW') || t('ArrowUp')) - (t('KeyS') || t('ArrowDown')), ts = (t('KeyD') || t('ArrowRight')) - (t('KeyA') || t('ArrowLeft')); if (tv && ts) { tv *= Math.SQRT1_2; ts *= Math.SQRT1_2; }
     vor += tv + (p?.vor || 0); seit += ts + (p?.seit || 0); const m = Math.hypot(vor, seit); if (m > 1) { vor /= m; seit /= m; }
