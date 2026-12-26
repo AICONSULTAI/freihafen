@@ -88,7 +88,7 @@ const fundorte = [
   { art: 'granaten', x: -4, y: 0, z: -14, zeit: 25 }, { art: 'granaten', x: 4, y: 0, z: 14, zeit: 25 }, { art: 'panzer', x: -12.2, y: 0, z: 17.6, zeit: 35 }, { art: 'panzer', x: 12.2, y: 0, z: -17.6, zeit: 35 },
 ];
 const holz = 'holz', beton = 'beton', stoffe = { haus: beton, teehaus: beton, schuppen: holz, hallenwand: beton, hallendach: beton, attika: beton, saeule: beton, bogen: beton, pfeiler: beton, beet: beton, baum: holz, steg: holz, treppe: holz, theke: holz, rueckwand: holz, markise: 'blatt', kiste: holz, kistenstapel: holz, hocker: holz, pflanzkasten: holz, waschkorb: holz, oberlicht: 'glas', kuehlregal: 'glas' };
-const L = new URL('./karte-markt.lampen.json', import.meta.url), lampen = fs.existsSync(L) ? JSON.parse(fs.readFileSync(L)).map(l => ({ ...l, staerke: +Math.min(24, l.staerke * .45).toFixed(1) })) : [];   // gedämpft, sonst brennt der Glanz im Pflaster weiß aus
+const L = new URL('./karte-markt.lampen.json', import.meta.url), lampen = fs.existsSync(L) ? JSON.parse(fs.readFileSync(L)).map(l => ({ ...l, staerke: +(Math.min(...l.farbe) > .78 ? l.staerke * .1 : Math.min(24, l.staerke * .45)).toFixed(1) })) : [];   // gedämpft, sonst brennt der Glanz im Pflaster aus; weiße stärker, die sieht man nur als hellen Fleck
 /* Kein Mond, nur Widerschein der Stadt: das Hauptlicht ist schwach und steht hoch im Südosten */
 const sonne = [.34, .86, .38], l = Math.hypot(...sonne);
 const flug = [[-6.3, 2.3, 3.1, -1.3, .05], [-1.5, 3.4, 3.2, -.55, -.06], [6.2, 2.6, 2.8, .75, .02], [3.2, 2.4, 12.6, .06, .06], [-3.2, 4.9, 6.8, .1, -.12]];
