@@ -23,30 +23,35 @@ function gruppe(titel, namen, tu) {
   const h = document.createElement('h3'); h.textContent = titel; $('#knoepfe').append(h);
   for (const n of namen) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { klang.hoerer({ x: 0, y: 0, z: 0 }, 0); tu(n); }; $('#knoepfe').append(b); }
 }
+const STOFFE = ['metall', 'beton', 'holz', 'glas', 'schnee', 'erde', 'blatt', 'wasser'];
+gruppe('Welt wählen (Hall und Umgebung)', ['hafen', 'gipfel', 'markt', 'palmen'], n => klang.welt(n));
 gruppe('Schuss', ['gewehr', 'pistole', 'schrot', 'praezision'], n => klang.schuss(n, pos()));
 gruppe('Dauerfeuer', ['Salve', 'Gefecht'], n => { let i = 0; const u = setInterval(() => { if (n === 'Salve') klang.schuss('gewehr', pos()); else for (let k = 0; k < 4; k++) klang.schuss(['gewehr', 'pistole', 'schrot', 'praezision'][k], { x: Math.random() * 40 - 20, y: 0, z: -Math.random() * 40 }); if (++i > 20) clearInterval(u); }, 105); });
 gruppe('Ich', ['treffer', 'kopf', 'tot', 'getroffen', 'laden', 'leer', 'wechsel', 'sprung', 'landung', 'fund', 'granate', 'knopf', 'start', 'ende', 'serie'], n => klang.ich(n));
-gruppe('Welt', ['knall'], () => klang.knall(pos()));
-gruppe('Schritt', ['beton', 'metall'], n => { let i = 0; const u = setInterval(() => { klang.schritt(pos(), n, false); if (++i > 5) clearInterval(u); }, 340); });
-gruppe('Einschlag', ['metall', 'beton', 'holz', 'wasser'], n => klang.einschlag(n, pos() || { x: 0, y: 0, z: -3 }));
+gruppe('Knall', ['knall'], () => klang.knall(pos()));
+gruppe('Schritt', STOFFE, n => { let i = 0; const u = setInterval(() => { klang.schritt(pos(), n, false); if (++i > 5) clearInterval(u); }, 340); });
+gruppe('Einschlag', STOFFE, n => klang.einschlag(n, pos() || { x: 0, y: 0, z: -3 }));
 gruppe('Umgebung', ['an', 'aus'], n => klang.umgebung(n === 'an'));
-gruppe('Ferne (einzeln)', ['moewe', 'tau', 'horn'], n => { const q = klang.ctx.createBufferSource(); q.buffer = klang.puffer[n][0]; q.connect(klang.ein); q.start(); });
+gruppe('Ferne (einzeln)', ['moewe', 'tau', 'horn', 'seil', 'gondel', 'donner', 'tropfen_markt', 'tropfen_palmen', 'vogel', 'knack'], n => {
+  if (!klang.puffer[n]) return alert('Erst die zugehörige Welt wählen'); const q = klang.ctx.createBufferSource(); q.buffer = klang.puffer[n][0]; q.connect(klang.ein); q.start(); });
 
 window.messen = async () => {
-  const t = performance.now(); await klang.entsperre(); const ms = Math.round(performance.now() - t);
-  const zeilen = Object.entries(klang.puffer).sort().map(([name, l]) => {
+  const t = performance.now(); await klang.entsperre(); const ms = Math.round(performance.now() - t), welten = {};
+  for (const w of ['gipfel', 'markt', 'palmen']) { const a = performance.now(); await klang.vorbereite(w); welten[w] = Math.round(performance.now() - a); }
+  const alle = [...Object.entries(klang.puffer), ...Object.entries(klang.saele).flatMap(([w, s]) => Object.entries(s).map(([n, l]) => [n + ' @' + w, l])), ...Object.entries(klang.schleifen).map(([n, b]) => ['~ ' + n, [b]])];
+  const zeilen = alle.sort().map(([name, l]) => {
     let spitze = 0, rms = 0, voll = 0, dauer = 0;
     for (const b of l) {
       const d = b.getChannelData(0); dauer = b.duration;
       for (const v of d) { spitze = Math.max(spitze, Math.abs(v)); if (Math.abs(v) > .999) voll++; if (!Number.isFinite(v)) voll = 1e9; }
-      let laut = 0; const n = 2205; // lauteste 50 ms
+      let laut = 0; const n = Math.round(b.sampleRate / 20); // lauteste 50 ms
       for (let i = 0; i < d.length; i += n) { let s = 0; for (let j = i; j < i + n && j < d.length; j++) s += d[j] * d[j]; laut = Math.max(laut, Math.sqrt(s / n)); }
       rms += laut / l.length;
     }
     return { name, dauer: +dauer.toFixed(2), spitze: +spitze.toFixed(2), rms: +rms.toFixed(3), voll };
   });
   $('#tab').innerHTML = '<tr><th>Klang<th>s<th>Spitze<th>RMS 50ms<th>Clip' + zeilen.map(z => '<tr><td>' + Object.values(z).join('<td>')).join('');
-  return { ms, zeilen };
+  return { ms, welten, zeilen };
 };
 $('#messen').onclick = window.messen;
 </script></html>

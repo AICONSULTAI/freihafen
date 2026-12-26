@@ -16,7 +16,7 @@ import { gastgeben, beitreten, sauberCode, eigenerServer } from './netz.js';
 
 const $ = s => document.querySelector(s), einst = einstellungen(), F = globalThis.FH = { einst };
 const menue = new Menue($('#menue'), {
-  allein: async o => { bereit(); raumZu(); if (await nimmWelt(o.welt)) { spiel.gastgeber({ ...o, name: einst.name }); insSpiel(); } },
+  allein: async o => { bereit(); raumZu(); if (await nimmWelt(o.welt)) { await tonFertig(); spiel.gastgeber({ ...o, name: einst.name }); insSpiel(); } },
   welt: id => { setTimeout(() => { if (menue.o.welt === id) nimmWelt(id, true, () => menue.offen && menue.o.welt === id); }, 350); },   // angetippt: hinter dem Menü schon dorthin wechseln
   eroeffnen: o => eroeffne(o), beitreten: c => tritt(c), starten: () => { bereit(); starte(); },
   weiter: () => insSpiel(), verlassen: () => { spiel.ende(); raumZu(); steuerung.aus(); blick.z = 0; menue.zeige('start'); verlasseVoll(); },
@@ -75,6 +75,9 @@ function bereit() {   // aus einem Tipp heraus: Ton, Vollbild, Querformat, Bilds
 const wachhalten = () => { navigator.wakeLock?.request('screen').then(w => (wach = w)).catch(() => {}); };
 const verlasseVoll = () => { wach?.release?.().catch(() => {}); wach = null; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
 function insSpiel() { menue.zeige('aus'); spiel.pause = false; steuerung.an(); }
+
+/* Töne werden im Browser ausgerechnet. Vor der ersten Runde kurz darauf warten, damit es im Gefecht nicht ruckelt, höchstens drei Sekunden */
+async function tonFertig() { menue.laden(null, 'Gleich geht es los …'); await Promise.race([Promise.resolve(klang.entsperre()).then(() => klang.vorbereite(F.karte.stimmung.klang)).catch(() => {}), new Promise(r => setTimeout(r, 3000))]); menue.laden(1); }
 
 /* ---------- Schleife ---------- */
 let vor = 0, sekunde = 0, bilder = 0;
