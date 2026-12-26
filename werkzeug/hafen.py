@@ -36,32 +36,31 @@ def schriftart(g, s='ExtraBold'): return ImageFont.truetype(SCHRIFT % s, g)
 FARBEN = {'rot': '#8f2f27', 'blau': '#2b5a83', 'gruen': '#2f6247', 'rost': '#7a4a33', 'orange': '#bd6424', 'gelb': '#c79a35', 'weiss': '#b9b7ad', 'grau': '#6f777a'}
 FNR = {n: i for i, n in enumerate(FARBEN)}
 def tex_container():
-    """Atlas 2048²: je Farbe ein Feld 1024x512 für 6.06 x 2.59 m Seitenwand, oben ist oben."""
-    aus = np.zeros((2048, 2048, 3), 'f'); rau = np.zeros((2048, 2048), 'f'); B, H = 1024, 512
-    kor = grau(feld(bild('CorrugatedSteel002'))); kor = kor / kor.mean()
-    rost = [feld(bild(n)) for n in ('Rust009', 'Rust005', 'Rust003')]; fleck = [grau(feld(bild(n))) for n in ('PaintedMetal010', 'PaintedMetal013')]
-    lauf = [feld(bild(f'Leaking00{i}', 'Opacity'))[..., 0] for i in (1, 3, 4)]; unten = feld(bild('Rust001', 'Opacity'))[..., 0]
-    gross = lambda a, dx, b=B, h=H: feld(als(np.roll(a, dx, 1)).resize((b, h), Image.LANCZOS))
-    y = np.linspace(0, 1, H, dtype='f')[:, None]
+    """Atlas 2048²: je Farbe ein Feld 1024x512 für 6.06 x 2.59 m Seitenwand, oben ist oben.
+       Glatte, ausgeblichene Farbe; Kontrast nur in feinen senkrechten Läufern, Kratzern und an der Unterkante, sonst wirkt es wie Tarnmuster."""
+    aus = np.zeros((2048, 2048, 3), 'f'); rau = np.zeros((2048, 2048), 'f'); B, H = 1024, 512; y = np.linspace(0, 1, H, dtype='f')[:, None]
+    unten = feld(bild('Rust001', 'Opacity'))[..., 0]; rost = feld(bild('Rust005').resize((B, H), Image.LANCZOS)); rost = (grau(rost)[..., None] * .3 + rost * .7) * np.array([.98, .92, .88], 'f')
+    def faden(saat, z): return feld(als(rauschen(24, B, z, saat, 4)).resize((B, H), Image.BICUBIC))          # senkrecht langgezogen
     for n, i in FNR.items():
-        c = np.array([int(FARBEN[n][j:j + 2], 16) / 255 for j in (1, 3, 5)], 'f')
-        g = np.clip(gross(np.clip(kor * .5, 0, 1), 130 * i) * 2, .6, 1.3)[..., None]; w = rauschen(H, B, 5, i)[..., None]; w2 = rauschen(H, B, 40, 90 + i, 3)[..., None]
-        strich = feld(als(rauschen(64, B, 60, 70 + i, 4)).resize((B, H), Image.BICUBIC))[..., None]; blass = np.clip((w - .45) * .9 + (strich - .5) * .7 + .24, 0, .55); a = c * (1 - blass) + (c * .6 + .26) * blass     # ausgeblichen
-        a = a * (.8 + .2 * g) * (.86 + .28 * w2) * (.9 + .2 * strich)
-        r3 = feld(als(rost[i % 3]).resize((B, H), Image.LANCZOS)); r3 = (grau(r3)[..., None] * .35 + r3 * .65) * (.75 if i % 3 == 0 else 1.05)
-        l = gross(lauf[i % 3], 97 * i) * np.clip(1.25 - y * 1.1, 0, 1)                                      # Läufer von oben
-        u = np.zeros((H, B), 'f'); hh = int(H * .3); u[H - hh:] = gross(unten, 211 * i, B, hh)                # Rost von unten
-        viel = n in ('rost', 'orange'); q = np.tile(np.roll(fleck[i % 2], (97 * i, 60 * i), (0, 1)), (1, 2)); q = np.concatenate([q] * 2)[:1024]; q = feld(als(q).resize((B, H), Image.LANCZOS))      # Flecken in halber Größe
-        ort_ = np.clip((rauschen(H, B, 7, 50 + i, 5) - (.5 if viel else .57)) * 14, 0, 1); f = np.clip((.6 - q) * 5, 0, 1) * ort_
-        hof = feld(als(f).filter(ImageFilter.GaussianBlur(5))); unter = feld(als(np.clip(hof * 1.6, 0, 1)).transform((B, H), Image.AFFINE, (1, 0, 0, 0, 1, -16)).filter(ImageFilter.BoxBlur(1)))
-        for k in (20, 44): unter = np.maximum(unter, .6 * feld(als(unter).transform((B, H), Image.AFFINE, (1, 0, 0, 0, 1, -k))))      # Rostfahnen unter den Flecken
-        m = np.clip(np.maximum.reduce([l * (.95 if viel or n in ('weiss', 'gelb') else .5), u * .95, f, hof * .5, unter * .45 * (.4 + strich[..., 0])]), 0, 1)
-        kratz = (rauschen(H, B, 200, 30 + i, 1) > .93) & (rauschen(H, B, 9, 31 + i) > .56); a = np.where(kratz[..., None], a * .6 + .22, a)
-        a = a * (1 - m[..., None]) + r3 * m[..., None]; a *= (1 - .3 * np.clip((y - .82) / .18, 0, 1))[..., None]       # Spritzwasser
-        x0, y0 = (i % 2) * B, (i // 2) * H; aus[y0:y0 + H, x0:x0 + B] = a; rau[y0:y0 + H, x0:x0 + B] = .46 + .42 * m + .18 * (w2[..., 0] - .5)
-    dell = rauschen(1024, 1024, 26, 5, 3) * 5 + grau(feld(bild('PaintedMetal010', 'Displacement'))) * .5; gx, gy = np.gradient(dell)[1], np.gradient(dell)[0]
-    nrm = np.stack([-gx * 5, gy * 5, np.ones_like(gx)], -1); nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
-    return dict(farbe=als(aus), orm=orm(rau).resize((1024, 1024), Image.LANCZOS), normal=als(nrm * .5 + .5))
+        r = random.Random(40 + i); viel = {'rost': 2.2, 'weiss': 1.2, 'orange': 1.2, 'gelb': 1.0}.get(n, .8); c = np.array([int(FARBEN[n][j:j + 2], 16) / 255 for j in (1, 3, 5)], 'f'); c = c * .72 + (c.mean() * .8 + .1) * .28
+        f1, f2, gr = faden(i, 160), faden(60 + i, 420), rauschen(H, B, 3, 20 + i, 2); a = c * ((1 + .10 * (gr - .5)) * (1 + .16 * (f1 - .5)) * (1 + .12 * (f2 - .5)) * (1.03 - .06 * y))[..., None]
+        L = Image.new('L', (B, H)); d = ImageDraw.Draw(L)                                                       # Rostläufer ab Dachkante und Nähten
+        for _ in range(int(34 * viel)):
+            x = r.random() * B; y0 = 0 if r.random() < .75 else r.choice((.32, .62)) * H; l = H * (.06 + .5 * r.random() ** 2.2); w = r.choice((1, 1, 2, 2, 3)); k = 120 + r.randrange(136)
+            for j in range(12): d.line((x, y0 + l * j / 12, x + r.random() - .5, y0 + l * (j + 1) / 12), fill=int(k * (1 - j / 12) ** 1.3), width=w)
+        l = feld(L.filter(ImageFilter.GaussianBlur(1.1))); hof = feld(L.filter(ImageFilter.GaussianBlur(5))) * .8
+        kante = np.zeros((H, B), 'f'); hh = int(H * .15); kante[H - hh:] = feld(als(np.roll(unten, 211 * i, 1)).resize((B, hh), Image.LANCZOS)); kante *= np.clip((y - .85) * 14, 0, 1)
+        ecke = np.zeros((H, B), 'f'); xx = np.arange(B)[None] / B
+        for ey in (0, 1): e = np.clip(1 - np.hypot(xx * 6.06, (y - ey) * 2.59) / .42, 0, 1); ecke = np.maximum(ecke, np.clip((e + .5 * (f2 - .5) + .5 * (rauschen(H, B, 90, 7 + i) - .5) - .28) * 4, 0, 1))
+        P = Image.new('L', (B, H)); d = ImageDraw.Draw(P); [d.ellipse((x - q, v - q, x + q, v + q), fill=200) for x, v, q in ((r.random() * B, H * r.random() ** .7, .5 + .8 * r.random() ** 3) for _ in range(int(42 * viel)))]; punkt = feld(P.filter(ImageFilter.GaussianBlur(.5)))
+        m = np.clip(np.maximum.reduce([l * 1.05, hof * .45, kante * .95, ecke * .85, punkt * .7]), 0, 1)
+        if n == 'rost': m = np.maximum(m, np.clip((f1 - .5) * 2.4 + (gr - .45) * .8, 0, .45))
+        K = Image.new('L', (B, H)); d = ImageDraw.Draw(K)                                                       # feine Kratzer, meist waagerecht
+        for _ in range(26): x, v, w = r.random() * B, H * (.25 + .7 * r.random()), 20 + 170 * r.random() ** 2; d.line((x, v, x + w, v + (r.random() - .5) * w * .16), fill=60 + r.randrange(110), width=1)
+        k = feld(K)[..., None]; a = a * (1 - k * .55) + (.62 * a + .3) * k * .55; a = a * (1 - m[..., None]) + rost * m[..., None]; a *= (1 - .2 * np.clip((y - .78) / .22, 0, 1) ** 1.5)[..., None]
+        x0, y0 = (i % 2) * B, (i // 2) * H; aus[y0:y0 + H, x0:x0 + B] = a; rau[y0:y0 + H, x0:x0 + B] = .5 + .36 * m + .1 * (f1 - .5)
+    dell = rauschen(1024, 1024, 14, 5, 2) * 1.5; gy, gx = np.gradient(dell); nrm = np.stack([-gx, gy, np.ones_like(gx)], -1); nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
+    return dict(farbe=als(aus), orm=orm(rau).resize((1024, 1024), Image.LANCZOS), normal=als(nrm * .5 + .5).resize((512, 512), Image.LANCZOS))
 
 ZEICHEN = {}   # Name → (u0, v0, u1, v1, Breite m, Höhe m)
 def tex_zeichen():
@@ -85,13 +84,13 @@ def tex_zeichen():
     def fisch(x, y, r, f):
         d.ellipse((x - r, y - r * .5, x + r * .6, y + r * .5), fill=f); d.polygon([(x + r * .4, y), (x + r * 1.05, y - r * .5), (x + r * 1.05, y + r * .5)], fill=f); d.ellipse((x - r * .7, y - r * .18, x - r * .52, y), fill=(0, 0, 0, 0))
     for name, z1, z2, zier, f in (('klabauter', 'KLABAUTER', 'LINIE', rad, we), ('freihafen', 'FREIHAFEN', 'UMSCHLAG  &  LAGER', anker, we), ('moin', 'MOIN', 'LOGISTIK', None, we), ('knurrhahn', 'KNURRHAHN', 'CARGO', fisch, we),
-                                  ('schietwetter', 'SCHIETWETTER', 'REEDEREI', None, (28, 34, 40, 255)), ('backbord', 'BACKBORD', '&  SÖHNE', anker, (28, 34, 40, 255))):
+                                  ('schietwetter', 'SCHIETWETTER', 'REEDEREI', None, (18, 24, 32, 255)), ('backbord', 'BACKBORD', '&  SÖHNE', anker, (18, 24, 32, 255))):
         x, y = platz(name, 1000, 250, 4.6, 1.15); r = 0
         if zier: zier(x + 120, y + 125, 108, f); r = 250
         if name == 'moin': text(x, y - 8, 520, 250, z1, f, 'Black'); d.rectangle((x + 545, y + 30, x + 559, y + 220), fill=f); text(x + 580, y + 60, 420, 120, z2, f, 'Bold', 'lm')
         else: text(x + r, y - 6, 1000 - r, 170, z1, f, 'Black', 'lm'); text(x + r, y + 160, 1000 - r, 80, z2, f, 'SemiBold', 'lm')
     for i, k in enumerate(('KLBU 417230 5', 'FRHU 060142 8', 'MOIU 771904 1', 'KNRU 302668 7', 'SWRU 118250 3', 'BBSU 940031 6')):
-        x, y = platz(f'nr{i}', 330, 92, 1.32, .37); f = we if i < 4 else (28, 34, 40, 255); text(x, y, 330, 58, k, f, 'Bold', 'lm'); text(x, y + 54, 200, 40, ('45G1', '22G1', '42G1')[i % 3], f, 'Bold', 'lm')
+        x, y = platz(f'nr{i}', 330, 92, 1.32, .37); f = we if i < 4 else (18, 24, 32, 255); text(x, y, 330, 58, k, f, 'Bold', 'lm'); text(x, y + 54, 200, 40, ('45G1', '22G1', '42G1')[i % 3], f, 'Bold', 'lm')
     x, y = platz('gewicht', 200, 190, .72, .68)
     for i, t in enumerate(('MAX. GROSS  30.480 KG', 'TARE   3.740 KG', 'NET   26.740 KG', 'CU. CAP.   76,3 CU.M.')): text(x, y + i * 46, 200, 24, t, we, 'SemiBold', 'lm'); d.line((x, y + i * 46 + 36, x + 200, y + i * 46 + 36), fill=we, width=2)
     x, y = platz('gefahr', 190, 190, .3, .3); d.polygon([(x + 95, y), (x + 190, y + 95), (x + 95, y + 190), (x, y + 95)], fill=(214, 120, 30, 255), outline=(20, 20, 20, 255)); text(x + 45, y + 90, 100, 60, '3', (20, 20, 20, 255))
@@ -114,7 +113,7 @@ def tex_zeichen():
     x, y = platz('pfeil', 160, 330, 1.0, 2.1); d.polygon([(x + 80, y), (x + 160, y + 120), (x + 104, y + 120), (x + 104, y + 330), (x + 56, y + 330), (x + 56, y + 120), (x, y + 120)], fill=wb)
     x, y = platz('halt', 420, 200, 2.8, 1.35); text(x, y - 6, 420, 200, 'HALT', wb, 'Black')
     a = np.asarray(b).astype('f') / 255; h = a[ab[0]:].shape[0]; n1, n2 = rauschen(2048, 2048, 60, 3, 4), grau(feld(bild('PaintedMetal013', g=2048)))
-    fein = rauschen(2048, 2048, 150, 3, 4); ab_w = np.clip((fein * .6 + n1 * .4 - .36) * 12, .1, 1) * np.clip(1.5 - (n2 < .5) * 1., .45, 1); ab_b = np.clip((rauschen(2048, 2048, 170, 8, 4) * .55 + rauschen(2048, 2048, 14, 9, 3) * .45 - .4) * 11, .06, .9)
+    fein = rauschen(2048, 2048, 190, 3, 3); lauf = feld(als(rauschen(64, 2048, 300, 5, 3)).resize((2048, 2048), Image.BICUBIC)); ab_w = np.clip((fein * .5 + lauf * .5 - .33) * 14, .62, 1); ab_b = np.clip((rauschen(2048, 2048, 170, 8, 4) * .55 + rauschen(2048, 2048, 14, 9, 3) * .45 - .36) * 10, .12, .92)
     w = ab_w.copy(); w[ab[0]:] = ab_b[ab[0]:]; a[..., 3] *= w * .93; b = als(a)
     # Gullydeckel, Rost, Risse, Reifenspuren, Ölflecken
     def deckel(name, quelle, rund, bm):
@@ -133,8 +132,9 @@ def tex_einfach(name, hell=1., satt=1., rau=None, rauf=1., metall=0., g=1024, to
     a = feld(bild(name, g=g)); m = grau(a)[..., None]; a = (m + (a - m) * satt) * hell * np.array(ton, 'f'); r = feld(bild(name, 'Roughness', g // 2))[..., 0]
     return dict(farbe=als(a), normal=bild(name, 'NormalGL', g), orm=orm(r * rauf if rau is None else rau + (r - r.mean()) * .8, metall))
 def tex_lack():
-    a = grau(feld(bild('PaintedMetal012'))); a = np.clip(a / np.percentile(a, 60), 0, 1.06); n = rauschen(1024, 1024, 8, 4); a = (.8 + .2 * a) * (.86 + .22 * n)
-    return dict(farbe=als(np.repeat(a[..., None], 3, -1) * np.array([1, .985, .96], 'f') * .97), normal=bild('PaintedMetal012', 'NormalGL', 512), orm=orm(.42 + (1 - a) * .8).resize((512, 512)))
+    a = grau(feld(bild('PaintedMetal012'))); a = np.clip(a / np.percentile(a, 60), 0, 1.06); n = rauschen(1024, 1024, 4, 4, 3); f = [feld(als(rauschen(24, 1024, z, 9 + z, 4)).resize((1024, 1024), Image.BICUBIC)) for z in (90, 260)]
+    a = ((.82 + .18 * a) * (.92 + .12 * n) * (.88 + .16 * f[0] + .08 * f[1]))[..., None]; l = np.clip((f[1] * .6 + f[0] * .4 - .6) * 5, 0, .75)[..., None]
+    return dict(farbe=als(a * np.array([1, .985, .96], 'f') * (1 - l) + a * np.array([.62, .44, .33], 'f') * l), normal=bild('PaintedMetal012', 'NormalGL', 512), orm=orm(.44 + (1 - a[..., 0]) * .7 + .25 * l[..., 0]).resize((512, 512)))
 def tex_gitter():
     """512x256 mit Alpha: links Geländer (1 m), Mitte Fachwerk, rechts Leiter."""
     b = Image.new('RGBA', (512, 256), (205, 205, 205, 0)); d = ImageDraw.Draw(b); f = (215, 215, 215, 255)
@@ -164,7 +164,7 @@ STOFF = {
     'wellblech': dict(m=2.2, t=lambda: tex_einfach('CorrugatedSteel005', 1.18, .4, rau=.52)),
     'stahl': dict(m=1.0, t=lambda: tex_einfach('DiamondPlate004', 1.05, .5, rau=.5, metall=.35)),
     'holz': dict(m=2.0, t=lambda: tex_einfach('Planks037A', 1.7, .8, rauf=1.0)),
-    'lack': dict(m=2.2, t=tex_lack),
+    'lack': dict(m=2.2, tief=.45, t=tex_lack),
     'container': dict(m=0, t=tex_container),
     'dinge': dict(m=0, t='dinge'),
     'schrift': dict(m=0, t='zeichen', blend=True, rau=.6),
@@ -309,16 +309,18 @@ def container(k, stoss=0):
         M = Z.M
         if (k['id'] + (k['x'] > 0)) % 2: Z.M = Z.M @ lage(dreh=math.pi)
         tuer(f, B, H, L / 2, ton, nr); a = B / 2 - .1; m = 8
-        for y0, y1 in ((.012, .13), (H - .11, H - .008)): ckasten(f, (L / 2 - .08, y0, -B / 2 + .1), (L / 2 - .004, y1, B / 2 - .1), ton, 'uwsn', L); ckasten(f, (-L / 2 + .004, y0, -B / 2 + .1), (-L / 2 + .08, y1, B / 2 - .1), ton, 'uesn', L)
+        for y0, y1, u in ((.012, .13, 'u'), (H - .11, H - .008, '')): ckasten(f, (L / 2 - .08, y0, -B / 2 + .1), (L / 2 - .004, y1, B / 2 - .1), ton, u + 'wsn', L); ckasten(f, (-L / 2 + .004, y0, -B / 2 + .1), (-L / 2 + .08, y1, B / 2 - .1), ton, u + 'esn', L)
         welle('container', (-L / 2 + .014, .13, -a), (0, 0, 2 * a), (0, H - .24, 0), m, .036, lambda s, v: cuv(f, .3 + .4 * s, .05 + .9 * v), ton, 12)
         Z.M = M
+    if k['y'] > 0: ctafel(f, (-L / 2, .014, -B / 2), (L, 0, 0), (0, 0, B), farbe=tuple(t * .4 for t in ton), dichte=1)
+    if not oben: ctafel(f, (-L / 2, H - .01, B / 2), (L, 0, 0), (0, 0, -B), farbe=tuple(t * .4 for t in ton), dichte=1)
     if oben:
         n = max(4, round((L - .32) / .278)); a = L / 2 - .16
         if rand: ctafel(f, (-L / 2, H - .02, B / 2), (L, 0, 0), (0, 0, -B), farbe=ton, dichte=2)
         else: ctafel(f, (-L / 2, H - .03, B / 2), (.17, 0, 0), (0, 0, -B), .1, .3, .12, .7, ton); ctafel(f, (L / 2 - .17, H - .03, B / 2), (.17, 0, 0), (0, 0, -B), .1, .3, .12, .7, ton); welle('container', (-a, H - .012, B / 2 - .05), (2 * a, 0, 0), (0, 0, -B + .1), n, .02, lambda s, v: cuv(f, (s * 2) % 1 if s < 1 else 1, .15 + .7 * v), tuple(t * .9 for t in ton), 10)
 def offenwand(k):
     L, H, B, f = k['b'], k['h'], k['t'], k['farbe']; ton = (.94, .92, .9); vz = -1 if k['teil'] == 'a' else 1; Z.dichte = 9
-    lang(f, L, B, .16, H, vz, ton, 'freihafen' if f == 'blau' else 'klabauter', 12, nr=1 if f == 'blau' else 0); lang(f, L, B - .04, .02, H, -vz, tuple(t * .8 for t in ton), h=12)
+    lang(f, L, B, .16, H, vz, ton, 'freihafen' if f == 'blau' else 'klabauter', 12, nr=1 if f == 'blau' else 0); lang(f, L, B - .04, .02, H, -vz, tuple(t * .95 for t in ton), h=12)
     z0, z1 = sorted((vz * B / 2, vz * (B / 2 - .07))); ckasten(f, (-L / 2 + .16, .0, z0), (L / 2 - .16, .16, z1), ton, 'u' + ('s' if vz < 0 else 'n') + 'we', L)
     for sx in (1, -1): x0, x1 = sorted((sx * L / 2, sx * (L / 2 - .16))); ckasten(f, (x0, 0, -B / 2), (x1, H, B / 2), ton, 'uo', L)
 def offendach(k):
@@ -329,7 +331,7 @@ def offendach(k):
     for sx in (1, -1): x0, x1 = sorted((sx * L / 2, sx * (L / 2 - .06))); kasten('lack', (x0, y, -B / 2 + .12), (x1, y + .022, B / 2 - .12), STAHLGRAU, 'u')
 
 # ---------------------------------------------------------------- Hof
-GELB, SCHWARZ, KRAN = farbe('#d9a019'), farbe('#1b1c1e'), farbe('#b2452a')
+GELB, SCHWARZ, KRAN = farbe('#d9a019'), farbe('#1b1c1e'), farbe('#a64a32')
 def keil(k, stoff, wange, ton, stufen=0):
     """Rampe oder Treppe: steigt entlang +x, geschlossen bis zum Boden."""
     L, H, B = k['b'], k['h'], k['t']; a, s = L / 2, B / 2; Z.dichte = 16
@@ -358,7 +360,9 @@ def barriere(k, lang_x=True):
             for j in range(m):
                 a, b = -L / 2 + L * j / m, -L / 2 + L * (j + 1) / m; f = ton if j % 2 else ro
                 gib('beton', [[(a, y0, z0), (b, y0, z0), (b, y1, z1), (a, y1, z1)]], [[((a + o) / 2.6, -g[i] / 2.6), ((b + o) / 2.6, -g[i] / 2.6), ((b + o) / 2.6, -g[i + 1] / 2.6), ((a + o) / 2.6, -g[i + 1] / 2.6)]], f, L=[[(j / m, 1 - g[i] / g[-1]), ((j + 1) / m, 1 - g[i] / g[-1]), ((j + 1) / m, 1 - g[i + 1] / g[-1]), (j / m, 1 - g[i + 1] / g[-1])]], ins=ins)
-        for s in (1, -1): P = [(s * L / 2, y, z) for z, y in (p if s > 0 else p[::-1])]; ins = insel(B * 16, H * 16); q = [((z + B / 2) / B, 1 - y / H) for _, y, z in P]; [gib('beton', [[P[0], P[i], P[i + 1]]], [[(P[j][2] / 2.6, -P[j][1] / 2.6) for j in (0, i, i + 1)]], ton, L=[[q[0], q[i], q[i + 1]]], ins=ins) for i in range(1, 7)]
+        for s in (1, -1):
+            ins = insel(B * 16, H * 16); l = lambda z, y: ((z * -s + B / 2) / B, 1 - y / H)
+            for i in range(3): (z0, y0), (z1, y1) = p[i], p[i + 1]; q = [(z0 * s, y0), (-z0 * s, y0), (-z1 * s, y1), (z1 * s, y1)]; gib('beton', [[(s * L / 2, y, z) for z, y in q]], [[(z / 2.6, -y / 2.6) for z, y in q]], ton, L=[[l(z, y) for z, y in q]], ins=ins)
 def kiste(k):
     """Holzkiste mit Rahmen und Schrägen."""
     X, H, T = k['b'] / 2, k['h'], k['t'] / 2; Z.dichte = 14; w = random.Random(k['id'] * 7); h = .7 + .3 * w.random(); ton, r = (h, h * .93, h * .84), (h * .78, h * .7, h * .62); e = .022
@@ -422,7 +426,7 @@ def hallenwand(k):
 def halle():
     Z.ab = 'halle'; Z.dichte = 9; tg = farbe('#4f6a70')
     for x0, x1 in ((-10.85, 0), (0, 10.85)):                                       # Hallenboden
-        ins = insel((x1 - x0) * 22, 11.7 * 22); xs, zs = np.linspace(x0, x1, 5), np.linspace(10.15, 21.85, 5); r = random.Random(3)
+        ins = insel((x1 - x0) * 22, 11.7 * 22); HALLB.append((x0, x1, 10.15, 21.85, ins)); xs, zs = np.linspace(x0, x1, 5), np.linspace(10.15, 21.85, 5); r = random.Random(3)
         for i in range(4):
             for j in range(4): a, b, c, d = xs[i], xs[i + 1], zs[j], zs[j + 1]; gib('beton', [[(a, .004, d), (b, .004, d), (b, .004, c), (a, .004, c)]], [[(p / 2.6, q / 2.6) for p, q in ((a, d), (b, d), (b, c), (a, c))]], (.62, .61, .6), L=[[((p - x0) / (x1 - x0), (q - 10.15) / 11.7) for p, q in ((a, d), (b, d), (b, c), (a, c))]], ins=ins)
     for z in (10.4, 13.6, 16.6, 19.6, 21.6):                                         # Binder und Stützen
@@ -441,12 +445,22 @@ def halle():
         for z in (16.8, 19.4): d = .02 if z < 17 else -.02; z0, z1 = sorted((z + d, z - 5 * d)); kasten('lack', (s * 11 - .17, 0, z0), (s * 11 + .17, 2.7, z1), GELB, 'u', dichte=10)
     kasten('lack', (-11.1, 4.32, 9.68), (11.1, 4.42, 9.84), (.2, .22, .23), 's')
     schild('halle', (1.1, 4.75, 9.80), (-2.2, 0, 0), (0, 1.0, 0), dichte=14) if 0 else schild('halle', (1.1, 2.4, 9.838), (-2.2, 0, 0), (0, 1.0, 0), dichte=14)
+    for s in (1, -1):                                                              # Markierung innen, Fallrohre, Wandleuchten, Kästen
+        for a in ((3.4 * s, 10.6, 3.4 * s, 18.4), (8.2 * s, 10.6, 8.2 * s, 12.1), (3.4 * s, 18.4, 10.6 * s, 18.4 + .001)): linie('linie_g', *a, y=.011)
+        zeichen('schraffur', 9.6 * s, 18.1, math.pi / 2, b=2.4, h=1.6, y=.011); zeichen('oel', 5.6 * s, 14.2, s, y=.011); zeichen('spur', 5.4 * s, 12.6, 1.5, 1.1, y=.011); Z.ab = 'halle'
+        for x, z in ((11.0, 9.79), (11.21, 10.6), (11.21, 21.5)):
+            rohr('lack', (s * x, .15, z), (s * x, 5.95, z), .055, 8, farbe('#59666a')); [rohr('lack', (s * x, y, z), (s * x, y + .06, z), .07, 8, farbe('#3d484b')) for y in (.5, 2.4, 4.6)]
+        rohr('lack', (s * 11.24, 6.1, 9.7), (s * 11.24, 6.1, 22.2), .08, 8, farbe('#59666a'))
+        for x, y, z, n in ((s * 5.8, 4.62, 9.84, (0, -1)), (s * 11.16, 3.05, 18.1, (s, 0))):               # Außenleuchten
+            a, b = v3(x, y, z), v3(x + n[0] * .42, y + .12, z + n[1] * .42); balken('lack', a, b, .05, SCHWARZ); rohr('lack', b + [0, .08, 0], b - [0, .06, 0], .07, 10, farbe('#34505a'), .17); w = np.arange(11) * math.tau / 10; P = [b + v3(math.cos(-q) * .13, -.04, math.sin(-q) * .13) for q in w]; gib('lampe_leuchtet', [[b - [0, .04, 0], P[i + 1], P[i]] for i in range(10)], [[(0, 0)] * 3] * 10, (1, 1, 1)); LAMPEN.append((b[0], b[1] - .03, b[2], .4))
+        kasten('lack', (s * 11.15 - .1, 1.0, 14.0), (s * 11.15 + .1, 2.1, 14.8), farbe('#7f8a8c')); kasten('lack', (s * 11.15 - .12, 1.1, 16.2), (s * 11.15 + .12, 1.75, 16.6), farbe('#a3271f'))
+        schild('vorsicht', (s * 11.262, 1.35, 14.4 + s * .25), (0, 0, -s * .5), (0, .45, 0), dichte=10); schild('halle', (s * 11.153, 3.05, 15.2 + s * 1.1), (0, 0, -s * 2.2), (0, 1.0, 0), dichte=10)
     for x in (-3.4, 0, 3.4):
         for z in (13.4, 18.0): lampe(x * 1.0, 4.7, z)
 def lampe(x, y, z):
     rohr('lack', (x, 5.2, z), (x, y + .32, z), .012, 4, SCHWARZ, dichte=4); rohr('lack', (x, y + .3, z), (x, y + .12, z), .06, 10, farbe('#34505a'), .12); rohr('lack', (x, y + .12, z), (x, y, z), .12, 14, farbe('#34505a'), .27)
-    w = np.arange(13) * math.tau / 12; P = [(x + math.cos(-a) * .2, y + .03, z + math.sin(-a) * .2) for a in w]; gib('lampe_leuchtet', [[(x, y + .03, z), P[i + 1], P[i]] for i in range(12)], [[(0, 0)] * 3] * 12, (1, 1, 1)); LAMPEN.append((x, y, z))
-LAMPEN = []
+    w = np.arange(13) * math.tau / 12; P = [(x + math.cos(-a) * .2, y + .03, z + math.sin(-a) * .2) for a in w]; gib('lampe_leuchtet', [[(x, y + .03, z), P[i + 1], P[i]] for i in range(12)], [[(0, 0)] * 3] * 12, (1, 1, 1)); LAMPEN.append((x, y, z, 1.))
+LAMPEN, OFFEN = [], [1.]
 def dach(k):
     X, H, T = k['b'] / 2, k['h'], k['t'] / 2; Z.ab = 'halle'; Z.dichte = 8
     platte('wellblech', (-X, H, T), (2 * X, 0, 0), (0, 0, -2 * T), (.42, .43, .45), dichte=5); platte('wellblech', (-X, 0, -T), (2 * X, 0, 0), (0, 0, 2 * T), (.75, .75, .74), dichte=10); kasten('lack', (-X, 0, -T), (X, H, T), (.25, .28, .3), 'ou', dichte=5)
@@ -481,15 +495,15 @@ def boden():
     for ab, x0, x1 in (('west', -32.15, -11.), ('mitte', -11., 11.), ('ost', 11., 32.15)): feldboden('boden_beton', ab, x0, x1, -20.4, G); feldboden('boden_asphalt', ab, x0, x1, G, 10. if ab == 'mitte' else 22.1)
     for z in (-18, -7):                                                              # Kranschienen
         for ab, x0, x1 in (('west', -32.1, -11), ('mitte', -11, 11), ('ost', 11, 32.1)): Z.ab = ab; kasten('lack', (x0, 0, z - .16), (x1, .006, z + .16), (.06, .058, .055), 'uwe', dichte=6); kasten('lack', (x0, 0, z - .035), (x1, .018, z + .035), farbe('#8d8780'), 'uwe', dichte=8)
-BODEN = []
+BODEN, HALLB = [], []
 def zeichen(name, x, z, dreh=0, gr=1., b=None, h=None, farbe=(1, 1, 1), y=.006):
     """Bodenmarkierung, nutzt die Lichtkarte des Bodens mit."""
     q = ZEICHEN[name]; w, t = (b or q[4] * gr) / 2, (h or q[5] * gr) / 2; c, s = math.cos(dreh), math.sin(dreh); e = [(x + a * c + d * s, z - a * s + d * c) for a, d in ((-w, t), (w, t), (w, -t), (-w, -t))]
-    x0, x1, z0, z1, ins = next((f for f in BODEN if f[0] - .01 <= x <= f[1] + .01 and f[2] - .01 <= z <= f[3] + .01), BODEN[0]); Z.ab = 'west' if x < -11 else 'ost' if x > 11 else 'mitte'
+    x0, x1, z0, z1, ins = next((f for f in HALLB + BODEN if f[0] - .01 <= x <= f[1] + .01 and f[2] - .01 <= z <= f[3] + .01), BODEN[0]); Z.ab = 'west' if x < -11 else 'ost' if x > 11 else 'mitte'
     gib('boden_zeichen', [[(a, y, d) for a, d in e]], [[(q[0], q[3]), (q[2], q[3]), (q[2], q[1]), (q[0], q[1])]], farbe, L=[[((a - x0) / (x1 - x0), (d - z0) / (z1 - z0)) for a, d in e]], ins=ins)
-def linie(art, x0, z0, x1, z1, b=.14):
+def linie(art, x0, z0, x1, z1, b=.14, **o):
     l = math.dist((x0, z0), (x1, z1)); n = max(1, round(l / 4)); w = math.atan2(-(z1 - z0), x1 - x0)
-    for i in range(n): m = (i + .5) / n; zeichen(art, x0 + (x1 - x0) * m, z0 + (z1 - z0) * m, w + math.pi * (i % 2), b=l / n, h=b * 40 / 28)
+    for i in range(n): m = (i + .5) / n; zeichen(art, x0 + (x1 - x0) * m, z0 + (z1 - z0) * m, w + math.pi * (i % 2), b=l / n, h=b * 40 / 28, **o)
 def markierungen():
     R = math.pi / 2
     for z in (-20.4 + 4.95, -20.4 + 9.9): [zeichen('fuge', x, z, 0) for x in np.arange(-29.9, 31, 5) if abs(abs(x) - 11) > 2.4]
@@ -520,6 +534,8 @@ def kran(fern=False, ton=KRAN, oben=False, last=True):
                 for c in (-.6, .3): kasten(st, (x - .6, .12, z + c), (x + .6, .95, z + c + .3), GELB, 'u', dichte=10)
                 for y in (3.4, 6.2, 9, 11.8):
                     for vz in (1, -1): z0, z1 = sorted((z + vz * .6, z + vz * .612)); kasten(st, (x - .6, y, z0), (x + .6, y + .1, z1), D, 'n' if vz > 0 else 's', dichte=5)
+                for a, c in ((-.6, -.6), (.6, -.6), (-.6, .6), (.6, .6)): kasten(st, (x + a - .012, 1.3, z + c - .012), (x + a + .012, 13.9, z + c + .012), D, 'uo', dichte=4) if 0 else None
+                for vz in (1, -1): z0, z1 = sorted((z + vz * .6, z + vz * .609)); kasten(st, (x - .3, 2.0, z0), (x + .3, 2.9, z1), D, 'n' if vz > 0 else 's', dichte=6); schild('kran', (x - vz * .52, 4.2, z + vz * .604), (vz * 1.04, 0, 0), (0, .47, 0), dichte=8); schild('last', (x - vz * .5, 3.75, z + vz * .604), (vz * 1.0, 0, 0), (0, .29, 0), dichte=8)
                 schild('streif', (x - .6, 1.0, z + .605), (1.2, 0, 0), (0, .3, 0)); schild('streif', (x + .6, 1.0, z - .605), (-1.2, 0, 0), (0, .3, 0))
                 for s in (1, -1): schild('streif', (x + s * .605, 1.0, z + s * .6), (0, 0, -s * 1.2), (0, .3, 0))
         b((x, 14.6, -18.9), (x, 14.6, -6.1), 1.1, ton, 1.5); b((x, 8.0, -17.4), (x, 14, -12.5), .4); b((x, 8.0, -7.6), (x, 14, -12.5), .4)
@@ -578,7 +594,11 @@ def kulisse():
     for x, z in ((57.5, 6), (-57.5, 14), (5, 52)):                                         # Stapelkräne
         f = farbe('#a88a3a')
         for a in (-13, 13): [balken('lack_fern', (x + a, 0, z + c), (x + a, 19, z + c), .9, f) for c in (-4, 4)]; balken('lack_fern', (x + a, 1, z - 5), (x + a, 1, z + 5), .9, f)
-        for c in (-3, 3): balken('lack_fern', (x - 15, 19.8, z + c), (x + 15, 19.8, z + c), 1., f, 1.7, True)
+        for c in (-3, 3): balken('lack_fern', (x - 15, 19.8, z + c), (x + 15, 19.8, z + c), 1., f, 1.7, True); balken('lack_fern', (x - 15, 21.6, z + c * 1.2), (x + 15, 21.6, z + c * 1.2), .07, f)
+        for a in (-13, 13): balken('lack_fern', (x + a, 18.6, z - 4), (x + a, 18.6, z + 4), .8, f, 1.2); balken('lack_fern', (x + a, 9, z - 4), (x + a, 18, z + 4), .35, f); balken('lack_fern', (x + a, 9, z + 4), (x + a, 18, z - 4), .35, f); balken('lack_fern', (x + a, 9, z - 4), (x + a, 9, z + 4), .5, f)
+        a = x + (r.random() - .5) * 14; kasten('lack_fern', (a - 2.4, 20.7, z - 3.6), (a + 2.4, 23, z + 3.6), (.42, .45, .46)); kasten('lack_fern', (a + 2.6, 16.2, z - 1), (a + 4.6, 18.6, z + 1.2), (.7, .7, .68)); kasten('lack_fern', (x + 13.6, 3, z - 1.5), (x + 15, 5.6, z + 1.5), (.5, .52, .52)); kasten('lack_fern', (a - .7, 13.4, z - 6), (a + .7, 13.9, z + 6), f)
+        for c in (-2, 2): [balken('lack_fern', (a + e, 13.9, z + c), (a + e, 20, z + c), .06, (.05, .05, .05)) for e in (-.6, .6)]
+        for q in (1, -1): ctafel('rot', (a - q * 1.22, 10.8, z + q * 6.1), (q * 2.44, 0, 0), (0, 2.56, 0), .2, 0, .6, 1, (.9, .9, .9), stoff='container_fern'); ctafel('rot', (a + q * 1.22, 10.8, z + q * 6.1), (0, 0, -q * 12.2), (0, 2.56, 0), farbe=(.9, .9, .9), stoff='container_fern')
     for x, z in ((36.5, -20), (-36.5, -20), (36.5, 18), (-36.5, 18), (0, 25.5)):                   # Lichtmasten
         rohr('lack_fern', (x, 0, z), (x, 19, z), .28, 8, (.45, .46, .47), .16); s = -1 if x > 0 else 1; kasten('lack_fern', (x - 1.4, 18.8, z - 1.4), (x + 1.4, 19, z + 1.4), (.3, .3, .3))
         for i in range(4): a = i * math.pi / 2; c, d = math.cos(a), math.sin(a); O = v3(x + c * 1.5 - d * 1.1, 18.95, z + d * 1.5 + c * 1.1); U = v3(d * 2.2, 0, -c * 2.2); V = v3(c * .25, .7, d * .25) * -1; platte('lack_fern', O + V * -1 + v3(0, 0, 0), U, V, (.2, .2, .2)); platte('lampe_leuchtet', O + V + v3(c, 0, d) * .03, U, -V, (1, 1, 1), (0, 0, 1, 1))
@@ -607,7 +627,10 @@ def schiff():
                             for s in (1, -1): ctafel(f, (x - s * 6.1, o, z + s * 1.25), (s * 12.2, 0, 0), (0, 2.56, 0), farbe=t, stoff='container_fern')
                         ctafel(f, (x - 6.1, o, z - 1.25), (0, 0, 2.5), (0, 2.56, 0), .2, 0, .6, 1, t, stoff='container_fern'); ctafel(f, (x + 6.1, o, z + 1.25), (0, 0, -2.5), (0, 2.56, 0), .2, 0, .6, 1, t, stoff='container_fern')
                         if y == m - 1: ctafel(f, (x - 6.1, o + 2.56, z + 1.25), (12.2, 0, 0), (0, 0, -2.5), farbe=[.6] * 3, stoff='container_fern')
-        for s in (1, -1): O, U = ((-L / 2 + 9, 5.6, B / 2 * .93), (13, 0, 1.0)) if s > 0 else ((-L / 2 + 22, 5.6, -B / 2 - .1), (-13, 0, .9)); z = ZEICHEN['klabauter']; platte('schrift_fern', O, U, (0, 2.6, 0), (1, 1, 1), z[:4])
+        z = ZEICHEN['klabauter']; q = lambda x, y, s: v3(x, y, s * ((lambda u, o: u + (o - u) * min(1, (y + 3) / 9))(np.interp(x, X, un), np.interp(x, X, br)) + .06)); xs = np.array([-69, -66, -62.5, -61]); u = (xs - xs[0]) / (xs[-1] - xs[0])         # Name am Bug
+        for s in (1, -1): gib('schrift_fern', [[q(xs[i], 4.2, s), q(xs[i + 1], 4.2, s), q(xs[i + 1], 6.5, s), q(xs[i], 6.5, s)][::s] for i in range(3)], [[(z[0] + (z[2] - z[0]) * w, h) for w, h in ((u[i] if s > 0 else 1 - u[i], z[3]), (u[i + 1] if s > 0 else 1 - u[i + 1], z[3]), (u[i + 1] if s > 0 else 1 - u[i + 1], z[1]), (u[i] if s > 0 else 1 - u[i], z[1]))][::s] for i in range(3)], (1, 1, 1))
+        for s in (1, -1): e = q(-73.2, 7.6, s); kasten('lack_fern', e - [.7, .7, .15], e + [.7, .5, .15], (.02, .02, .02)); balken('lack_fern', e - [0, 0, -.1 * s], e - [0, 2.4, 0], .25, (.05, .05, .05)); balken('lack_fern', e - [.9, 2.3, 0], e - [-.9, 2.3, 0], .3, (.05, .05, .05))
+        for i in range(5): [balken('lack_fern', (X[i], dk[i] - .1, s * br[i]), (X[i + 1], dk[i + 1] - .1, s * br[i + 1]), .25, (.75, .74, .7)) for s in (1, -1)]
         a = L / 2 - 20; stadthaus(a, 8, 0, 9, 22, 20, (.95, .93, .9)); stadthaus(a, 30, 0, 7, 3, 27, (.95, .93, .9)); kasten('lack_fern', (a + 6, 8, -3), (a + 11, 34, 3), farbe('#b2452a')); rohr('lack_fern', (a, 33, 0), (a, 42, 0), .4, 6, (.8, .8, .8)); rohr('lack_fern', (-L / 2 + 6, 9, 0), (-L / 2 + 6, 22, 0), .35, 6, (.7, .7, .7))
 def stadthaus(x, y, z, b, h, t, f, giebel=0):
     q = lambda w, hh: (0, 0, max(1, round(w / 2.6)) / 16, max(1, round(hh / 3.1)) / 12)
@@ -617,14 +640,26 @@ def stadthaus(x, y, z, b, h, t, f, giebel=0):
     else: platte('lack_fern', (x - b / 2, y + h, z + t / 2), (b, 0, 0), (0, 0, -t), dk)
 def ufer(r):
     """Anderes Ufer, rund 260 m entfernt."""
-    N = -262; kasten('kai_fern', (-420, -4, N - 60), (420, -.4, N), (.3, .3, .3), 'uwe'); x = -400
-    while x < 400:
-        b = 12 + r.random() * 16; a = r.random(); f = r.choice([farbe(c) for c in ('#8a5a48', '#a08a76', '#75645c', '#b7aea2', '#6b7078')])
-        if a < .62: stadthaus(x + b / 2, -.4, N - 14 - r.random() * 20, b, 9 + r.random() * 12, 14, f, 5 + r.random() * 3)
-        elif a < .75: stadthaus(x + b / 2, -.4, N - 34, b, 28 + r.random() * 24, 16, f)
-        elif a < .85: [rohr('lack_fern', (x + 4 + 8 * i, -.4, N - 16), (x + 4 + 8 * i, 24, N - 16), 3.9, 10, (.55, .53, .5), deckel=True) for i in range(3)]; b = 26
-        x += b + (r.random() < .3) * 12
-    for x, h in ((-215, 58), (92, 50)): stadthaus(x, -.4, N - 26, 9, h * .5, 9, farbe('#7a5145')); rohr('lack_fern', (x, h * .5 - .4, N - 26), (x, h, N - 26), 6.2, 8, farbe('#4d7a6c'), .1)
+    N = -262; kasten('kai_fern', (-460, -4, N - 90), (460, -.4, N), (.3, .3, .3), 'uwe'); F = [farbe(c) for c in ('#8a5a48', '#a08a76', '#75645c', '#b7aea2', '#6b7078', '#94614c')]
+    def haus(x, z, b, h, t, f, g):
+        stadthaus(x, -.4, z, b, h, t, f, g)
+        for _ in range(r.randrange(3)): a = x + (r.random() - .5) * b * .8; kasten('lack_fern', (a - .5, h, z - 1.6), (a + .5, h + g * .8 + 1.2 + r.random() * 1.5, z - .4), (.2, .16, .14), 'u')
+        for i in range(int(b // 6) if g and r.random() < .6 else 0): a = x - b / 2 + (i + .5) * b / int(b // 6); kasten('stadt_fern', (a - .9, h, z + t * .22), (a + .9, h + g * .55, z + t * .42), f, 'un', (0, 0, .06, .08))      # Gauben
+    x = -430
+    while x < 430:                                                                    # vorn Speicher und Schuppen, dahinter die Stadt in zwei Reihen
+        b = r.choice((14, 18, 26, 34)); f = r.choice(F[:3] + F[5:]); a = r.random()
+        if a < .2: kasten('lack_fern', (x, -.4, N - 14), (x + b * 1.4, 6, N - 3), (.45, .47, .48), 'u'); b *= 1.4
+        elif a < .28: [rohr('lack_fern', (x + 4 + 7 * i, -.4, N - 12), (x + 4 + 7 * i, 19, N - 12), 3.3, 10, (.55, .53, .5), deckel=True) for i in range(3)]; b = 24
+        else: haus(x + b / 2, N - 12, b, 10 + r.random() * 7, 12, f, 3.5 + r.random() * 2)
+        x += b + r.random() ** 2 * 14
+    for z, h0, h1 in ((N - 42, 13, 12), (N - 78, 17, 17)):
+        x = -440
+        while x < 440: b = 7 + r.random() * 11; haus(x + b / 2, z, b, h0 + r.random() ** 2 * h1, 12, r.choice(F), r.choice((0, 3, 4, 5))); x += b + (r.random() < .12) * 9
+    for x, b, h in ((-318, 15, 46), (-40, 13, 40), (-24, 19, 52), (150, 16, 58), (262, 22, 38)): stadthaus(x, -.4, N - 66, b, h, 15, r.choice(F[2:5])); kasten('lack_fern', (x - 3, h, N - 69), (x + 3, h + 3, N - 63), (.35, .36, .37), 'u'); rohr('lack_fern', (x, h + 3, N - 66), (x, h + 11, N - 66), .2, 4, (.3, .3, .3))
+    for x in (-120, 200):                                                             # Hafenkräne drüben
+        for a in (-5, 5): [balken('lack_fern', (x + a, 0, N + 2 - c), (x + a * .5, 24, N - 4), .7, farbe('#4a5f6d')) for c in (0, 12)]
+        kasten('lack_fern', (x - 3, 24, N - 7), (x + 3, 28, N - 1), farbe('#5c6d78')); balken('lack_fern', (x + 1, 27, N - 4), (x + 30, 48, N - 4), .8, farbe('#4a5f6d')); balken('lack_fern', (x - 2, 34, N - 4), (x + 30, 48, N - 4), .2, farbe('#4a5f6d')); balken('lack_fern', (x - 1, 28, N - 4), (x - 2, 34, N - 4), .5, farbe('#4a5f6d'))
+    for x, h in ((-215, 58), (92, 50)): stadthaus(x, -.4, N - 26, 9, h * .5, 9, farbe('#7a5145')); rohr('lack_fern', (x, h * .5 - .4, N - 26), (x, h * .58, N - 26), 5.6, 8, farbe('#4d7a6c'), 3.2); rohr('lack_fern', (x, h * .58, N - 26), (x, h * .66, N - 26), 2.8, 8, farbe('#7a5145')); rohr('lack_fern', (x, h * .66, N - 26), (x, h * 1.15, N - 26), 3.2, 8, farbe('#4d7a6c'), .1)
     for x, z in ((-150, N - 90), (-60, N - 120), (40, N - 100), (180, N - 110)):                    # Windräder
         rohr('lack_fern', (x, 0, z), (x, 78, z), 2, 8, (.9, .9, .9), 1.1); w = r.random() * 2
         for i in range(3): a = w + i * math.tau / 3; balken('lack_fern', (x, 78, z + 2), (x + math.cos(a) * 38, 78 + math.sin(a) * 38, z + 2), 1.3, (.92, .92, .92), .5)
@@ -636,7 +671,7 @@ def ufer(r):
 # ---------------------------------------------------------------- Fremde Modelle
 MODELLE = dict(   # Quelle, Dreiecke, Drehung (rad), Feld im Atlas (x, y, Kante) bei 2048, Texel je m für die Lichtkarte, Teile weglassen
     lastwagen=dict(q='663a0953', n=12500, dreh=0, feld=(0, 0, 1024), l=16, weg='INTERIOR|BADGES|Numberplate|Suspension|Exhaust|Cargobox_inner|Doorcard|Sweeper|Bottom_stuff|inner_UCB'), stapler=dict(q='5dc8cc11', n=4300, dreh=math.pi / 2, feld=(1024, 0, 1024), l=20), aggregat=dict(q='7a0b72c7', n=2600, dreh=0, feld=(0, 1024, 512), l=20),
-    muellbox=dict(q='b0d0304c', n=1100, dreh=0, feld=(512, 1024, 512), l=18, satt=.3, hell=1.5), reifen=dict(q='19296738', n=1500, dreh=0, feld=(1024, 1024, 512), l=20, stapel=True), kiste=dict(q='19a32159', n=360, dreh=math.pi / 2, feld=(1536, 1024, 512), l=18))
+    muellbox=dict(q='b0d0304c', n=1100, dreh=0, feld=(512, 1024, 512), l=18, satt=.35, hell=2.3), reifen=dict(q='19296738', n=1500, dreh=0, feld=(1024, 1024, 512), l=20, stapel=True), kiste=dict(q='19a32159', n=360, dreh=math.pi / 2, feld=(1536, 1024, 512), l=18))
 LKW = {'UCB_BOTTOM': (0, 0, .5, .5), 'wheel_truck_stamp': (.5, 0, .25, .25), 'tier_1o': (.75, 0, .25, .25), 'krmlgtbdy85_headlights': (.5, .25, .25, .25), 'UCB_GLASS_CLEAN': (.75, .25, .25, .25), 'bodycolor': (0, .5, 1, .5)}     # Unterfelder
 def lade_dinge():
     """Fremde Modelle verkleinern und ihre Texturen in einen gemeinsamen Atlas legen."""
@@ -647,7 +682,7 @@ def lade_dinge():
         if not os.path.exists(z): ding_holen(name, d, z); sag('Modell', name)
         a = np.load(z); x, y, g = d['feld']; c = a['farbe']; m = grau(c)[..., None]; fb[y:y + g, x:x + g] = np.clip((m + (c - m) * d.get('satt', 1)) * d.get('hell', 1), 0, 1); ra[y:y + g, x:x + g] = a['rau']; nr[y:y + g, x:x + g] = a['normal']; netze[name] = (a['P'], a['N'], np.array([x, y], 'f8') / 2048 + a['uv'] * g / 2048, d['l'])
     for x0, y0, x1, y1, x2, y2 in ((1922, 140, 1984, 320, 1922, 330), (1552, 126, 1606, 172, 1650, 172), (1354, 450, 1436, 506, 1290, 385), (1734, 136, 1808, 176, 1738, 176), (1740, 966, 1892, 1022, 1700, 966), (1112, 936, 1150, 1000, 1112, 880), (1360, 930, 1400, 980, 1360, 880)): fb[y0:y1, x0:x1] = fb[y2 + 2:y2 + 6, x2 + 2:x2 + 6].mean((0, 1)) * (.94 + .12 * rauschen(y1 - y0, x1 - x0, 5, 1)[..., None])        # Marken überdecken
-    w = feld(bild('CorrugatedSteel003', g=1024).resize((1024, 512), Image.LANCZOS)); l = grau(feld(bild('Leaking003', 'Opacity').resize((1024, 512))))[..., None] * np.linspace(1, .1, 512)[:, None, None]; w = (.62 + .38 * w) * np.array([.86, .85, .81]) * (.8 + .3 * rauschen(512, 1024, 6, 3)[..., None]); w = w * (1 - .55 * l) + np.array([.3, .2, .13]) * .55 * l; w *= (1 - .45 * np.clip(np.linspace(-1.6, 1, 512), 0, 1))[:, None, None]
+    w = feld(bild('CorrugatedSteel003', g=1024).resize((1024, 512), Image.LANCZOS)); l = grau(feld(bild('Leaking003', 'Opacity').resize((1024, 512))))[..., None] * np.linspace(1, .1, 512)[:, None, None]; w = (.62 + .38 * w) * np.array([.86, .85, .81]) * (.8 + .3 * rauschen(512, 1024, 6, 3)[..., None]); w = w * (1 - .2 * l) + np.array([.32, .25, .18]) * .2 * l; w *= (1 - .45 * np.clip(np.linspace(-1.6, 1, 512), 0, 1))[:, None, None]
     fb[512:1024, :1024] = w; ra[512:1024, :1024] = .5; fb[256:512, 768:1024] = [.045, .06, .068]; ra[256:512, 768:1024] = .12                    # Lack des Lastwagens mit Dreck, dunkle Scheiben
     return netze, dict(farbe=als(fb), orm=orm(ra).resize((1024, 1024), Image.LANCZOS), normal=als(nr).resize((1024, 1024), Image.LANCZOS))
 def ding_holen(name, d, ziel):
@@ -725,17 +760,27 @@ def packe():
     while True:
         G = np.zeros((len(INSELN), 2), int)
         for i, (w, h, ras) in enumerate(INSELN): G[i] = ras * max(1, round(w / ras * f)) if ras else max(2, round(w * f)), max(2, round(h * f))
-        O = np.argsort(-(G[:, 1] * 4096 + G[:, 0])); regale, P, oben, gut = [], np.zeros_like(G), 0, True
+        R = RANDTEXEL; O = np.argsort(-(G[:, 1] * 4096 + G[:, 0])); sky, P, gut = [(0, 0, GROESSE)], np.zeros_like(G), True      # Horizont aus (x, y, Breite)
+        assert f > .05, 'Lichtkarte zu klein'
+        if ((G + 2 * R).prod(1)).sum() > GROESSE ** 2: f *= .985; continue
         for i in O:
-            w, h = G[i] + 2 * RANDTEXEL
-            for r in regale:
-                if r[2] + w <= GROESSE and h <= r[1] and (h > r[1] * .7 or r[1] < 14): P[i] = r[2], r[0]; r[2] += w; break
-            else:
-                if oben + h > GROESSE or w > GROESSE: gut = False; break
-                P[i] = 0, oben; regale.append([oben, h, w]); oben += h
+            w, h = int(G[i, 0]) + 2 * R, int(G[i, 1]) + 2 * R; best = None
+            for a, (x, _, _) in enumerate(sky):
+                if x + w > GROESSE: break
+                y, b, rest = 0, a, w
+                while rest > 0: y = max(y, sky[b][1]); rest -= sky[b][2]; b += 1
+                if y + h <= GROESSE and (best is None or y < best[0]):
+                    best = (y, x, a)
+            if best is None: gut = False; break
+            y, x, a = best; P[i] = x, y; neu = [(x, y + h, w)]; b = a; ende = x + w
+            while b < len(sky) and sky[b][0] + sky[b][2] <= ende: b += 1
+            if b < len(sky) and sky[b][0] < ende: neu.append((ende, sky[b][1], sky[b][0] + sky[b][2] - ende)); b += 1
+            sky[a:b] = neu
+            for c in range(min(len(sky) - 1, a + 1), max(0, a - 2), -1):
+                if sky[c][1] == sky[c - 1][1]: sky[c - 1] = (sky[c - 1][0], sky[c - 1][1], sky[c - 1][2] + sky[c][2]); del sky[c]
         if gut: break
         f *= .975
-    sag(f'{len(G)} Lichtinseln, Dichte {f / (GROESSE / 2048):.2f}, belegt {oben / GROESSE:.0%}, genutzt {G.prod(1).sum() / GROESSE ** 2:.0%}'); return P + RANDTEXEL, G
+    sag(f'{len(G)} Lichtinseln, Dichte {f / (GROESSE / 2048):.2f}, genutzt {G.prod(1).sum() / GROESSE ** 2:.0%}'); return P + RANDTEXEL, G
 def dehne(a, P, G, r=RANDTEXEL):
     for (x, y), (w, h) in zip(P, G):
         q = a[y:y + h, x:x + w].copy(); y0, y1, x0, x1 = max(0, y - r), min(GROESSE, y + h + r), max(0, x - r), min(GROESSE, x + w + r)
@@ -747,23 +792,27 @@ def fuelle(a, da, n=6):
         s, z = np.zeros_like(a), np.zeros(da.shape, 'f')
         for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)): q = np.roll(da, d, ax); s += np.roll(a, d, ax) * q[..., None]; z += q
         n_ = ~da & (z > 0); a[n_] = s[n_] / z[n_][:, None]; da |= n_
-SONNE_E, SONNE_F = 6.5, (1.0, .62, .34); HIMMEL_E = .42; LAMPE_W = 420
+SONNE_E, SONNE_F = 9.0, (1.0, .66, .38); HIMMEL_E = .8; LAMPE_W = 600        # Verhältnis passend zu LICHT in docs/js/himmel.js
 def backe(tex, P, G):
     import bpy
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; c = s.cycles; c.device = 'CPU'; c.samples = STRAHLEN; c.use_adaptive_sampling = False; c.max_bounces = 5; c.diffuse_bounces = 5; c.glossy_bounces = 0; c.transmission_bounces = 0; c.caustics_reflective = c.caustics_refractive = False; c.sample_clamp_indirect = 12; c.use_denoising = False
     if opt('kerne', 0): s.render.threads_mode = 'FIXED'; s.render.threads = opt('kerne', 0)
     mittel = {n: linear(feld(t['farbe'].convert('RGB').resize((1, 1), Image.BOX))[0, 0]) if 'farbe' in t else np.ones(3) for n, t in tex.items()}; cfeld = feld(tex['container']['farbe'].resize((2, 4), Image.BOX)) if 'container' in tex else None
-    pos, nrm, uv, alb, gr = [], [], [], [], []
-    for st, ab, p, n, u, f, l, ins in STUECKE:
-        if st in KEIN_LICHT or st.endswith('_fern'): continue
-        o, g = P[ins][:, None], G[ins][:, None]; q = (o + l * g) / GROESSE; q[..., 1] = 1 - q[..., 1]; a = f * mittel[st]
-        if st == 'container': a = f * linear(cfeld[np.minimum(3, (u[:, 0, 1] * 4).astype(int)), np.minimum(1, (u[:, 0, 0] * 2).astype(int))])[:, None]
-        pos.append(p.reshape(-1, 3)); nrm.append(n.reshape(-1, 3)); uv.append(q.reshape(-1, 2)); alb.append(np.broadcast_to(a, p.shape).reshape(-1, 3)); gr.append(np.full(len(p), p.shape[1]))
-    pos, nrm, uv, alb, gr = map(np.concatenate, (pos, nrm, uv, alb, gr)); dreh = lambda a: np.stack([a[:, 0], -a[:, 2], a[:, 1]], 1)
-    me = bpy.data.meshes.new('welt'); n = len(pos); me.vertices.add(n); me.vertices.foreach_set('co', dreh(pos).astype('f').ravel()); me.loops.add(n); me.loops.foreach_set('vertex_index', np.arange(n, dtype='i')); me.polygons.add(len(gr)); me.polygons.foreach_set('loop_start', (np.cumsum(gr) - gr).astype('i'))
-    me.update(); me.uv_layers.new(name='licht').data.foreach_set('uv', uv.astype('f').ravel()); fa = me.color_attributes.new('alb', 'FLOAT_COLOR', 'CORNER'); fa.data.foreach_set('color', np.concatenate([np.clip(alb, .02, .85), np.ones((n, 1))], 1).astype('f').ravel()); me.normals_split_custom_set(dreh(nrm).astype('f')); ob = bpy.data.objects.new('welt', me); s.collection.objects.link(ob)
+    def netz(name, wahl):
+        pos, nrm, uv, alb, gr = [], [], [], [], []
+        for st, ab, p, n, u, f, l, ins in STUECKE:
+            if not wahl(st, len(p), ins): continue
+            o, g = P[ins][:, None], G[ins][:, None]; q = (o + l * g) / GROESSE; q[..., 1] = 1 - q[..., 1]; a = f * mittel.get(st, 1.)
+            if st == 'container': a = f * linear(cfeld[np.minimum(3, (u[:, 0, 1] * 4).astype(int)), np.minimum(1, (u[:, 0, 0] * 2).astype(int))])[:, None]
+            pos.append(p.reshape(-1, 3)); nrm.append(n.reshape(-1, 3)); uv.append(q.reshape(-1, 2)); alb.append(np.broadcast_to(a, p.shape).reshape(-1, 3)); gr.append(np.full(len(p), p.shape[1]))
+        pos, nrm, uv, alb, gr = map(np.concatenate, (pos, nrm, uv, alb, gr)); dreh = lambda a: np.stack([a[:, 0], -a[:, 2], a[:, 1]], 1)
+        me = bpy.data.meshes.new(name); n = len(pos); me.vertices.add(n); me.vertices.foreach_set('co', dreh(pos).astype('f').ravel()); me.loops.add(n); me.loops.foreach_set('vertex_index', np.arange(n, dtype='i')); me.polygons.add(len(gr)); me.polygons.foreach_set('loop_start', (np.cumsum(gr) - gr).astype('i'))
+        me.update(); me.uv_layers.new(name='licht').data.foreach_set('uv', uv.astype('f').ravel()); fa = me.color_attributes.new('alb', 'FLOAT_COLOR', 'CORNER'); fa.data.foreach_set('color', np.concatenate([np.clip(alb, .02, .85), np.ones((n, 1))], 1).astype('f').ravel()); me.normals_split_custom_set(dreh(nrm).astype('f')); ob = bpy.data.objects.new(name, me); s.collection.objects.link(ob); return ob, len(gr)
+    ob, zahl = netz('welt', lambda st, n, ins: st not in KEIN_LICHT and not st.endswith('_fern')); eigene = np.bincount(np.concatenate([np.unique(t[7]) for t in STUECKE if t[7].min() >= 0]), minlength=len(P)) == 1
+    sb, _ = netz('schilder', lambda st, n, ins: st in KEIN_LICHT and ins.min() >= 0 and eigene[ins].all())             # Schilder mit eigener Insel: bekommen Licht, werfen aber keinen Schatten
+    for a in ('camera', 'diffuse', 'glossy', 'transmission', 'volume_scatter', 'shadow'): setattr(sb, 'visible_' + a, False)
     im = bpy.data.images.new('licht', GROESSE, GROESSE, alpha=True, float_buffer=True); im.colorspace_settings.name = 'Non-Color'
-    m = bpy.data.materials.new('b'); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); o = t.nodes.new('ShaderNodeOutputMaterial'); d = t.nodes.new('ShaderNodeBsdfDiffuse'); a = t.nodes.new('ShaderNodeAttribute'); a.attribute_name = 'alb'; i = t.nodes.new('ShaderNodeTexImage'); i.image = im; t.links.new(a.outputs['Color'], d.inputs[0]); t.links.new(d.outputs[0], o.inputs[0]); t.nodes.active = i; i.select = True; me.materials.append(m)
+    m = bpy.data.materials.new('b'); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); o = t.nodes.new('ShaderNodeOutputMaterial'); d = t.nodes.new('ShaderNodeBsdfDiffuse'); a = t.nodes.new('ShaderNodeAttribute'); a.attribute_name = 'alb'; i = t.nodes.new('ShaderNodeTexImage'); i.image = im; t.links.new(a.outputs['Color'], d.inputs[0]); t.links.new(d.outputs[0], o.inputs[0]); t.nodes.active = i; i.select = True; ob.data.materials.append(m); sb.data.materials.append(m)
     # Umgebung: Wasser, Kai, Himmel, Sonne, Lampen
     def flaeche(x, y, z, b, h, f): bpy.ops.mesh.primitive_plane_add(size=1, location=(x, y, z)); q = bpy.context.object; q.scale = (b, h, 1); mm = bpy.data.materials.new('f'); mm.use_nodes = True; mm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*f, 1); mm.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1; mm.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0; q.data.materials.append(mm)
     flaeche(0, 520, -2.6, 2000, 1000, (.09, .1, .1)); flaeche(0, -470, -.05, 1000, 980.8, (.16, .155, .15))
@@ -773,10 +822,12 @@ def backe(tex, P, G):
     hi = bpy.data.images.new('himmel', B, H, float_buffer=True); hi.colorspace_settings.name = 'Non-Color'; hi.pixels.foreach_set(np.concatenate([e, np.ones((H, B, 1))], -1).astype('f').ravel()); et = t.nodes.new('ShaderNodeTexEnvironment'); et.image = hi; bg = t.nodes.new('ShaderNodeBackground'); wo = t.nodes.new('ShaderNodeOutputWorld'); t.links.new(et.outputs[0], bg.inputs[0]); t.links.new(bg.outputs[0], wo.inputs[0])
     from mathutils import Vector
     li = bpy.data.lights.new('s', 'SUN'); li.energy = SONNE_E; li.color = SONNE_F; li.angle = math.radians(1.1); q = bpy.data.objects.new('s', li); q.rotation_euler = Vector((-so[0], so[2], -so[1])).to_track_quat('-Z', 'Y').to_euler(); s.collection.objects.link(q)
-    for x, y, z in LAMPEN: li = bpy.data.lights.new('l', 'SPOT'); li.energy = LAMPE_W; li.color = (1, .68, .36); li.shadow_soft_size = .16; li.spot_size = 2.5; li.spot_blend = .6; q = bpy.data.objects.new('l', li); q.location = (x, -z, y - .02); s.collection.objects.link(q)
-    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob; b = s.render.bake; b.margin = 0; b.use_clear = True; c.use_auto_tile = False if hasattr(c, 'use_auto_tile') else None
+    for x, y, z, st in LAMPEN: li = bpy.data.lights.new('l', 'SPOT'); li.energy = LAMPE_W * st; li.color = (1, .68, .36); li.shadow_soft_size = .16; li.spot_size = 2.5; li.spot_blend = .6; q = bpy.data.objects.new('l', li); q.location = (x, -z, y - .02); s.collection.objects.link(q)
+    for k in K:                                                                      # schwaches Fülllicht im offenen Container, damit man Gegner darin erkennt
+        if k['art'] == 'offendach': li = bpy.data.lights.new('f', 'AREA'); li.shape = 'RECTANGLE'; li.size, li.size_y = 5, 1.8; li.energy = 26; li.color = (.8, .88, 1); q = bpy.data.objects.new('f', li); q.location = (k['x'], -k['z'], 2.4); s.collection.objects.link(q)
+    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); sb.select_set(True); bpy.context.view_layer.objects.active = ob; b = s.render.bake; b.margin = 0; b.use_clear = True; c.use_auto_tile = False if hasattr(c, 'use_auto_tile') else None
     def back(art, filt=None): (bpy.ops.object.bake(type=art, pass_filter=filt, margin=0) if filt else bpy.ops.object.bake(type=art, margin=0)); r = np.zeros(GROESSE * GROESSE * 4, 'f'); im.pixels.foreach_get(r); a = r.reshape(GROESSE, GROESSE, 4)[::-1]; return a[..., :3].copy(), a[..., 3].copy()
-    sag(f'backe {len(gr)} Flächen, {STRAHLEN} Strahlen'); r, da = back('DIFFUSE', {'DIRECT', 'INDIRECT'}); sag('Licht fertig'); c.samples = 1; no, da = back('NORMAL'); da = np.abs(no).sum(-1) > .01; fuelle(r, da); fuelle(no, da); no = no * 2 - 1; dehne(r, P, G); dehne(no, P, G); np.save(f'{ZW}/roh.npy', r)
+    sag(f'backe {zahl} Flächen, {STRAHLEN} Strahlen'); r, da = back('DIFFUSE', {'DIRECT', 'INDIRECT'}); sag('Licht fertig'); c.samples = 1; no, da = back('NORMAL'); da = np.abs(no).sum(-1) > .01; fuelle(r, da); fuelle(no, da); no = no * 2 - 1; dehne(r, P, G); dehne(no, P, G); np.save(f'{ZW}/roh.npy', r)
     return entrausche(bpy, r, no)
 def entrausche(bpy, r, no):
     s = bpy.data.scenes.new('k'); bpy.context.window.scene = s if bpy.context.window else s; s.render.engine = 'CYCLES'; s.cycles.samples = 1; s.render.compositor_device = 'CPU'; t = bpy.data.node_groups.new('k', 'CompositorNodeTree'); s.compositing_node_group = t; t.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor'); d = t.nodes.new('CompositorNodeDenoise')
@@ -800,7 +851,7 @@ def glb(tex, P, G, ziel):
         if 'farbe' in t: p['baseColorTexture'] = textur(q, 'farbe', t['farbe'], 84 if q in ('container', 'zeichen') else 78)
         if 'farbe' in d: p['baseColorFactor'] = list(d['farbe'])
         if 'orm' in t: p['metallicRoughnessTexture'] = textur(q, 'orm', t['orm'], 74)
-        if 'normal' in t and not n.endswith('_fern'): m['normalTexture'] = textur(q, 'normal', t['normal'], 80)
+        if 'normal' in t and not n.endswith('_fern'): m['normalTexture'] = dict(textur(q, 'normal', t['normal'], 80), scale=d.get('tief', 1.))
         if 'leuchtet' in t: m['emissiveTexture'] = textur(q, 'leuchtet', t['leuchtet'], 70); m['emissiveFactor'] = [1, 1, 1]
         if 'leuchtet' in d: m['emissiveFactor'] = list(d['leuchtet']); m['extensions'] = dict(KHR_materials_emissive_strength=dict(emissiveStrength=d['staerke'])); j['extensionsUsed'] = sorted({*j['extensionsUsed'], 'KHR_materials_emissive_strength'})
         if d.get('blend'): m['alphaMode'] = 'BLEND'
@@ -824,7 +875,9 @@ def glb(tex, P, G, ziel):
     sag(f"{dreiecke} Dreiecke, {len(j['meshes'])} Zeichenaufrufe, {len(j['materials'])} Stoffe, Bilder", {k: v // 1000 for k, v in BILD.items()}); sag({k: v for k, v in sorted(ZAHL.items(), key=lambda x: -x[1])[:14]})
 ZAHL = {}
 def lizenzen():
-    L = [dict(datei='welt/hafen.glb', titel='Texturen: Asphalt021, Concrete020, Concrete044C, Bricks074, CorrugatedSteel002, CorrugatedSteel005, DiamondPlate004, Planks037A, PaintedMetal010, PaintedMetal012, PaintedMetal013, Rust001, Rust003, Rust005, Rust009, Leaking001, Leaking003, Leaking004, ManholeCover001, ManholeCover007', urheber='ambientCG (Lennart Demes)', url='https://ambientcg.com', lizenz='CC0 1.0', geaendert='Farben angepasst, zu Atlanten zusammengesetzt')]
+    ACGN = sorted({m for z in open(os.path.abspath(__file__)) for m in __import__('re').findall(r"'((?:Asphalt|Concrete|Bricks|CorrugatedSteel|DiamondPlate|Planks|PaintedMetal|ManholeCover|Rust|Leaking)\d{3}[A-Z]?)'", z)}); f = {x['uid'][:8]: x for x in json.load(open(f'{S}/objav/frei.json'))}
+    L = [dict(datei='welt/hafen.glb', titel='Texturen ' + ', '.join(ACGN), urheber='ambientCG (Lennart Demes)', url='https://ambientcg.com', lizenz='CC0 1.0', geaendert='Farben angepasst, zu Atlanten zusammengesetzt')]
+    for d in MODELLE.values(): x = f[d['q']]; L.append(dict(datei='welt/hafen.glb', titel=x['name'], urheber=x['user'], url=x['url'], lizenz={'by': 'CC BY 4.0', 'cc0': 'CC0 1.0'}[x['lic']], geaendert='Maße angepasst, vereinfacht, Texturen verkleinert, Marken entfernt'))
     json.dump(L, open(f'{WURZEL}/docs/lizenzen-welt.json', 'w'), ensure_ascii=False, indent=1)
 
 if __name__ == '__main__':
@@ -834,5 +887,7 @@ if __name__ == '__main__':
     if '--ohne-netz' not in sys.argv:
         glb(tex, P, G, f'{ZW}/roh.glb'); subprocess.run([GLTF, 'meshopt', f'{ZW}/roh.glb', f'{ZIEL}/hafen.glb', '--quantize-position', '16', '--quantize-texcoord', '16', '--quantize-normal', '10'], check=True, capture_output=True); sag('hafen.glb', os.path.getsize(f'{ZIEL}/hafen.glb') // 1000, 'kB'); lizenzen()
     if '--ohne-licht' not in sys.argv:
-        r = backe(tex, P, G); r = np.maximum(r, 0) * math.pi; dehne(r, P, G); np.save(f'{ZW}/glatt.npy', r); skala = float(np.percentile(r[r.max(-1) > .01], 99.6)); a = np.clip(r / skala, 0, 1); a = np.where(a > .0031308, 1.055 * a ** (1 / 2.4) - .055, a * 12.92)
-        als(a).save(f'{ZIEL}/licht.webp', quality=90, method=6); json.dump(dict(skala=round(skala, 4), sonne=dict(farbe=list(SONNE_F), staerke=SONNE_E), himmel=dict(farbe=[.72, .82, 1], staerke=HIMMEL_E), wasser=-2.6), open(f'{ZIEL}/licht.json', 'w')); sag('licht.webp', os.path.getsize(f'{ZIEL}/licht.webp') // 1000, 'kB, skala', round(skala, 2))
+        import fcntl
+        with open('/tmp/freihafen-backen.sperre', 'w') as sp: sag('warte auf die Kerne'); fcntl.flock(sp, fcntl.LOCK_EX); r = backe(tex, P, G)         # gleiche Sperre wie weltbau.py
+        r = np.maximum(r, 0) * math.pi; dehne(r, P, G); b = np.concatenate([r[P[f[4]][1]:P[f[4]][1] + G[f[4]][1], P[f[4]][0]:P[f[4]][0] + G[f[4]][0]].reshape(-1, 3) for f in BODEN]); b = b[(b[:, 0] < b[:, 2] * 1.25) & (b[:, 2] > .05)]; OFFEN[0] = round(float(np.median(b.mean(1))), 3); np.save(f'{ZW}/glatt.npy', r); skala = float(np.percentile(r[r.max(-1) > .01], 99.6)); a = np.clip(r / skala, 0, 1); a = np.where(a > .0031308, 1.055 * a ** (1 / 2.4) - .055, a * 12.92)
+        als(a).save(f'{ZIEL}/licht.webp', quality=94, method=6); json.dump(dict(skala=round(skala, 4), sonne=dict(farbe=list(SONNE_F), staerke=SONNE_E), himmel=dict(farbe=[.72, .82, 1], staerke=HIMMEL_E, offen=OFFEN[0])), open(f'{ZIEL}/licht.json', 'w')); sag('licht.webp', os.path.getsize(f'{ZIEL}/licht.webp') // 1000, 'kB, skala', round(skala, 2))

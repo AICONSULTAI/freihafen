@@ -60,6 +60,9 @@ for y0 in range(0, H, 64):
     farbe = farbe * (1 + (schatten * .42 + fein * .22) * stufe(.1, .75, m))[..., None]
     # hauchdünne Schleier im Blau
     schl = stufe(.05, 1.0, fbm(X * 1.1 + Z * .5, Z * .35 + 6, 6, 97) + .25) * stufe(4, 16, E) * (1 - m); farbe += (schl * .055)[..., None] * np.array([1, .93, .86])
+    # im Foto ist der Himmel um die Sonne leer: niedrige Wolkenbänke dazu, dunkel im Kern, am Rand durchleuchtet
+    g = np.degrees(A); b1 = fbm(A * 3.0 + 5.3, E * .32 + 2.2 + np.sin(A * 3) * .25, 6, 131) + .28 * fein; decke = np.exp(-((E - 9.5) / 5.5) ** 2) * np.exp(-((g + 4) / 46) ** 2) + .8 * np.exp(-((E - 25) / 7) ** 2) * np.exp(-((g + 30) / 34) ** 2)
+    m2 = stufe(-.04, .60, b1 + .30 * decke - .17) * stufe(.05, .5, decke); kern = stufe(.12, 1, m2); farbe = farbe * (1 + (m2 * (1 - kern) * .16)[..., None] * np.array([1.2, 1, .7])) * (1 - kern[..., None] * np.array([.40, .47, .44]) * (1 + .35 * np.clip(schatten, -1, 1))[..., None])
     aus[y0:y0 + len(v)] = farbe
 aus = np.clip(aus, 0, 1)
 im = Image.fromarray((aus ** (1 / 2.2) * 255 + rng.uniform(0, 1, aus.shape)).clip(0, 255).astype(np.uint8)); im.save(sys.argv[2], quality=int(sys.argv[3]) if len(sys.argv) > 3 else 82, method=6)

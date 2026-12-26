@@ -13,7 +13,7 @@ const so = new T.Vector3(...karte.sonne), himmel = new T.Scene(), hm = new T.Sha
 #include <colorspace_fragment>
 }` });
 himmel.add(new T.Mesh(new T.SphereGeometry(800, 32, 16), hm)); const env = new T.PMREMGenerator(r).fromScene(himmel, 0, 1, 900).texture; s.add(himmel.children[0]);
-const w = new T.Mesh(new T.PlaneGeometry(2000, 1000), new T.MeshStandardMaterial({ color: 0x16242a, roughness: .12, envMap: env })); w.rotation.x = -Math.PI / 2; w.position.set(0, licht.wasser, -520.4); s.add(w); s.fog = new T.Fog(0xd8cfc8, 60, 620);
+const w = new T.Mesh(new T.PlaneGeometry(2000, 1000), new T.MeshStandardMaterial({ color: 0x16242a, roughness: .12, envMap: env })); w.rotation.x = -Math.PI / 2; w.position.set(0, licht.wasser ?? -1.6, -520.4); s.add(w); s.fog = new T.Fog(0xd8cfc8, 60, 620);
 const sl = new T.DirectionalLight(new T.Color(...licht.sonne.farbe), licht.sonne.staerke); sl.position.copy(so).multiplyScalar(100); s.add(sl); let n = 0;
 g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material, fern = /_fern$/.test(m.name); m.envMap = env; if (/_(glas|leuchtet)$/.test(m.name)) return; if (fern) { m.envMapIntensity = 1; return; }
   if (m.fertig) return; m.fertig = 1; m.lightMap = lm; m.lightMapIntensity = licht.skala; for (const t of ['map', 'normalMap', 'roughnessMap']) if (m[t]) m[t].anisotropy = 8;

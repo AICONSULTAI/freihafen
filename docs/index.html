@@ -21,77 +21,81 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Freihafen">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="fassung" content="1e9c2e01">
+<meta name="fassung" content="8b61b481">
 <link rel="icon" type="image/svg+xml" href="bilder/symbol.svg">
 <link rel="icon" type="image/png" href="bilder/favicon-64.png">
 <link rel="apple-touch-icon" href="bilder/apfel-180.png">
 <link rel="manifest" href="app.webmanifest">
 <link rel="preload" href="css/schriften/saira-stencil-one.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="css/schriften/sofia-sans-semi-condensed.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/stil.css?v=4bf2cbd7">
-<link rel="stylesheet" href="css/steuerung.css?v=6761d966">
+<link rel="stylesheet" href="css/stil.css?v=511195f4">
+<link rel="stylesheet" href="css/steuerung.css?v=691cd5ef">
 <!-- importmap:anfang -->
 <script type="importmap">
 {
  "imports": {
   "three": "./js/extern/three.min.js?v=5f002977",
   "./js/abgleich.js": "./js/abgleich.js?v=856fbf61",
-  "./js/buehne.js": "./js/buehne.js?v=a7d6425e",
-  "./js/effekte.js": "./js/effekte.js?v=c2643700",
-  "./js/ersatzwelt.js": "./js/ersatzwelt.js?v=7dd42c01",
+  "./js/buehne.js": "./js/buehne.js?v=59de39f2",
+  "./js/effekte.js": "./js/effekte.js?v=5f048263",
+  "./js/ersatzwelt.js": "./js/ersatzwelt.js?v=23437f27",
   "./js/extern/addons/libs/meshopt_decoder.module.js": "./js/extern/addons/libs/meshopt_decoder.module.js?v=09052bd8",
   "./js/extern/addons/loaders/GLTFLoader.js": "./js/extern/addons/loaders/GLTFLoader.js?v=717f7027",
   "./js/extern/addons/utils/BufferGeometryUtils.js": "./js/extern/addons/utils/BufferGeometryUtils.js?v=fd5a27dc",
   "./js/extern/addons/utils/SkeletonUtils.js": "./js/extern/addons/utils/SkeletonUtils.js?v=b1632a70",
-  "./js/figuren.js": "./js/figuren.js?v=8363328c",
-  "./js/funde.js": "./js/funde.js?v=2ae5d5d3",
-  "./js/himmel.js": "./js/himmel.js?v=fef44e43",
-  "./js/hud.js": "./js/hud.js?v=c4e93a36",
-  "./js/ki.js": "./js/ki.js?v=ee4a46c5",
-  "./js/klang.js": "./js/klang.js?v=ea49288c",
-  "./js/konfig.js": "./js/konfig.js?v=ef014ca0",
+  "./js/figuren.js": "./js/figuren.js?v=a2291267",
+  "./js/funde.js": "./js/funde.js?v=36cdbb50",
+  "./js/himmel.js": "./js/himmel.js?v=27c70648",
+  "./js/hud.js": "./js/hud.js?v=3250ee9f",
+  "./js/ki.js": "./js/ki.js?v=0fc4ca0b",
+  "./js/klang.js": "./js/klang.js?v=a6371257",
+  "./js/konfig.js": "./js/konfig.js?v=e7e9dfa0",
   "./js/licht.js": "./js/licht.js?v=e793eee7",
-  "./js/menue.js": "./js/menue.js?v=71327cc7",
+  "./js/luft.js": "./js/luft.js?v=f398cb69",
+  "./js/menue.js": "./js/menue.js?v=74662295",
   "./js/netz.js": "./js/netz.js?v=52ddca59",
   "./js/partie.js": "./js/partie.js?v=cba796a0",
-  "./js/physik.js": "./js/physik.js?v=eb1d580e",
+  "./js/physik.js": "./js/physik.js?v=716035d9",
   "./js/qr.js": "./js/qr.js?v=8f7f0315",
-  "./js/spiel.js": "./js/spiel.js?v=da009fca",
+  "./js/spiel.js": "./js/spiel.js?v=4e757fc7",
   "./js/steuerung.js": "./js/steuerung.js?v=8c03cbae",
-  "./js/waffen.js": "./js/waffen.js?v=69dc46ef",
-  "./js/wasser.js": "./js/wasser.js?v=68a2477a",
-  "./js/weltstoff.js": "./js/weltstoff.js?v=59b6350c",
+  "./js/waffen.js": "./js/waffen.js?v=093060f9",
+  "./js/wasser.js": "./js/wasser.js?v=769f9194",
+  "./js/welten.js": "./js/welten.js?v=c9ed7c9a",
+  "./js/weltstoff.js": "./js/weltstoff.js?v=731aedca",
   "./js/zielhilfe.js": "./js/zielhilfe.js?v=d381f1f3"
  }
 }
 </script>
 <link rel="modulepreload" href="js/extern/three.min.js?v=5f002977">
 <link rel="modulepreload" href="js/abgleich.js?v=856fbf61">
-<link rel="modulepreload" href="js/buehne.js?v=a7d6425e">
-<link rel="modulepreload" href="js/effekte.js?v=c2643700">
-<link rel="modulepreload" href="js/ersatzwelt.js?v=7dd42c01">
+<link rel="modulepreload" href="js/buehne.js?v=59de39f2">
+<link rel="modulepreload" href="js/effekte.js?v=5f048263">
+<link rel="modulepreload" href="js/ersatzwelt.js?v=23437f27">
 <link rel="modulepreload" href="js/extern/addons/libs/meshopt_decoder.module.js?v=09052bd8">
 <link rel="modulepreload" href="js/extern/addons/loaders/GLTFLoader.js?v=717f7027">
 <link rel="modulepreload" href="js/extern/addons/utils/BufferGeometryUtils.js?v=fd5a27dc">
 <link rel="modulepreload" href="js/extern/addons/utils/SkeletonUtils.js?v=b1632a70">
-<link rel="modulepreload" href="js/figuren.js?v=8363328c">
-<link rel="modulepreload" href="js/funde.js?v=2ae5d5d3">
-<link rel="modulepreload" href="js/himmel.js?v=fef44e43">
-<link rel="modulepreload" href="js/hud.js?v=c4e93a36">
-<link rel="modulepreload" href="js/ki.js?v=ee4a46c5">
-<link rel="modulepreload" href="js/klang.js?v=ea49288c">
-<link rel="modulepreload" href="js/konfig.js?v=ef014ca0">
+<link rel="modulepreload" href="js/figuren.js?v=a2291267">
+<link rel="modulepreload" href="js/funde.js?v=36cdbb50">
+<link rel="modulepreload" href="js/himmel.js?v=27c70648">
+<link rel="modulepreload" href="js/hud.js?v=3250ee9f">
+<link rel="modulepreload" href="js/ki.js?v=0fc4ca0b">
+<link rel="modulepreload" href="js/klang.js?v=a6371257">
+<link rel="modulepreload" href="js/konfig.js?v=e7e9dfa0">
 <link rel="modulepreload" href="js/licht.js?v=e793eee7">
-<link rel="modulepreload" href="js/menue.js?v=71327cc7">
+<link rel="modulepreload" href="js/luft.js?v=f398cb69">
+<link rel="modulepreload" href="js/menue.js?v=74662295">
 <link rel="modulepreload" href="js/netz.js?v=52ddca59">
 <link rel="modulepreload" href="js/partie.js?v=cba796a0">
-<link rel="modulepreload" href="js/physik.js?v=eb1d580e">
+<link rel="modulepreload" href="js/physik.js?v=716035d9">
 <link rel="modulepreload" href="js/qr.js?v=8f7f0315">
-<link rel="modulepreload" href="js/spiel.js?v=da009fca">
+<link rel="modulepreload" href="js/spiel.js?v=4e757fc7">
 <link rel="modulepreload" href="js/steuerung.js?v=8c03cbae">
-<link rel="modulepreload" href="js/waffen.js?v=69dc46ef">
-<link rel="modulepreload" href="js/wasser.js?v=68a2477a">
-<link rel="modulepreload" href="js/weltstoff.js?v=59b6350c">
+<link rel="modulepreload" href="js/waffen.js?v=093060f9">
+<link rel="modulepreload" href="js/wasser.js?v=769f9194">
+<link rel="modulepreload" href="js/welten.js?v=c9ed7c9a">
+<link rel="modulepreload" href="js/weltstoff.js?v=731aedca">
 <link rel="modulepreload" href="js/zielhilfe.js?v=d381f1f3">
 <!-- importmap:ende -->
 </head>
@@ -102,6 +106,6 @@
 <main id="menue"></main>
 <div id="hochformat" role="status"><svg viewBox="0 0 120 120" aria-hidden="true"><path class="bogen" d="M92 28a45 45 0 0 1 10 46m0 0l-9-7m9 7l7-9"/><g class="handy"><rect x="40" y="20" width="40" height="76" rx="6"/><path d="M55 88h10"/></g></svg><p>Dreh dein Handy</p></div>
 <noscript><p class="ohne-js">Freihafen braucht JavaScript.</p></noscript>
-<script type="module" src="js/main.js?v=d7e7b2f0"></script>
+<script type="module" src="js/main.js?v=391a0b81"></script>
 </body>
 </html>
