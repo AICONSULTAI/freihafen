@@ -1,6 +1,7 @@
 /* Startseite, Raum, Einstellungen, Pause, Ladebalken und Meldungen. Die Fläche ist eine Containertür, die beim Losspielen aufschwingt.
    laden(0…1, text) = Vorhang mit echtem Fortschritt, laden(null, text) = kurz warten, laden(1) = fertig. codeVorlegen(code) = Einladung aus einem Link. */
 import { STANDARD, REGELN, STUFEN, MAX_SPIELER, FARBEN, einstellungen, merke } from './konfig.js';
+import { WELTEN, weltVon } from './welten.js';
 import { qrSvg } from './qr.js';
 import { sauberCode } from './netz.js';
 
@@ -12,13 +13,18 @@ const I = {
   neu: bild('M19 5v5h-5M5 19v-5h5M18.2 10A7 7 0 0 0 6 8M5.8 14A7 7 0 0 0 18 16'), zurueck: bild('M14.5 5L7.5 12l7 7'), teilen: bild('M12 15V3.5m0 0L8 7.5m4-4l4 4M5 12v8h14v-8'), raus: bild('M14 4h5v16h-5M4 12h11m0 0l-4-4m4 4l-4 4'),
 };
 const los = p => { try { const x = localStorage.getItem('freihafen-partie'); return { ...p, ...JSON.parse(x || '{}') }; } catch { return p; } };
+const LIZENZ = { 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/deed.de', 'CC0 1.0': 'https://creativecommons.org/publicdomain/zero/1.0/deed.de', 'OFL 1.1': 'https://openfontlicense.org' };
+/* Fehlt das Bild, bleibt der Farbverlauf der Welt darunter stehen */
+const weltbild = id => { const n = new Image(); n.alt = ''; n.decoding = 'async'; n.onerror = () => n.remove(); n.src = new URL(`../bilder/welt-${id}.webp`, import.meta.url).href; return n; };
 const prozent = v => `${Math.round(v * 100)} %`;
 
 /* ---------- Bedienteile: jedes kennt hol() und setz(v) und führt sich mit nach() selbst nach ---------- */
 function wahl(name, werte, hol, setz) {
-  const n = mach(`<div class="wahl" role="radiogroup" aria-label="${name}">${werte.map(w => `<button type="button" role="radio">${w[1]}</button>`).join('')}</div>`), k = [...n.children];
-  n.nach = () => k.forEach((b, i) => { const an = hol() === werte[i][0]; b.setAttribute('aria-checked', an); b.tabIndex = an ? 0 : -1; });
-  k.forEach((b, i) => { b.onclick = () => { setz(werte[i][0]); n.nach(); }; b.onkeydown = e => { const r = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (r) { const z = k[(i + r + k.length) % k.length]; z.click(); z.focus(); } }; }); n.nach(); return n;
+  return waehlbar(mach(`<div class="wahl" role="radiogroup" aria-label="${name}">${werte.map(w => `<button type="button" role="radio">${w[1]}</button>`).join('')}</div>`), werte.map(w => w[0]), hol, setz);
+}
+function waehlbar(n, werte, hol, setz) {
+  const k = [...n.children]; n.nach = () => k.forEach((b, i) => { const an = hol() === werte[i]; b.setAttribute('aria-checked', an); b.tabIndex = an ? 0 : -1; });
+  k.forEach((b, i) => { b.onclick = () => { setz(werte[i]); n.nach(); }; b.onkeydown = e => { const r = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (r) { e.preventDefault(); const z = k[(i + r + k.length) % k.length]; z.click(); z.focus(); } }; }); n.nach(); return n;
 }
 function stufen(name, werte, text, hol, setz) {
   const n = mach(`<div class="stufen" role="group" aria-label="${name}"><button type="button" aria-label="${name}: weniger">−</button><output></output><button type="button" aria-label="${name}: mehr">+</button></div>`), [minus, o, plus] = n.children;
@@ -38,14 +44,15 @@ function regler(name, von, bis, schritt, text, hol, setz) {
 
 export class Menue {
   constructor(wurzel, rueckruf) {
-    this.ruf = rueckruf; this.w = wurzel; this.einst = einstellungen(); this.o = los({ modus: 'jeder', stufe: 'normal', anzahl: 6, minuten: REGELN.minuten }); this.seite = 'aus'; this.gast = null;
-    if (!REGELN[this.o.modus]?.name) this.o.modus = 'jeder'; if (!STUFEN[this.o.stufe]) this.o.stufe = 'normal';
+    this.ruf = rueckruf; this.w = wurzel; this.einst = einstellungen(); this.o = los({ welt: WELTEN[0].id, modus: 'jeder', stufe: 'normal', anzahl: 6, minuten: REGELN.minuten }); this.seite = 'aus'; this.gast = null;
+    if (!REGELN[this.o.modus]?.name) this.o.modus = 'jeder'; if (!STUFEN[this.o.stufe]) this.o.stufe = 'normal'; this.o.welt = weltVon(this.o.welt).id;
     if (!this.einst.name) merke({ name: NAMEN[Math.random() * NAMEN.length | 0] });
     wurzel.innerHTML = `<div class="tor" data-seite="aus" inert><div class="blech"></div><div class="holm"><i></i><b></b><i></i></div><div class="inhalt"></div></div>
 <div class="vorhang" hidden><h1>Freihafen</h1><div class="stapel" role="progressbar" aria-label="Laden" aria-valuemin="0" aria-valuemax="100">${'<i></i>'.repeat(14)}</div><p></p></div>
+<div class="welten" role="radiogroup" aria-label="Welt"></div>
 <div class="warten" role="status" hidden><i></i><span></span></div><div class="meldungen" role="status" aria-live="polite"></div>`;
-    [this.tor, this.vorhang, this.warten, this.toast] = wurzel.children; this.inhalt = this.tor.querySelector('.inhalt'); this.s = {};
-    this._start(); this._einladung(); this._raum(); this._einstellungen(); this._pause();
+    [this.tor, this.vorhang, this.welten, this.warten, this.toast] = wurzel.children; this.inhalt = this.tor.querySelector('.inhalt'); this.s = {};
+    this._start(); this._welten(); this._einladung(); this._raum(); this._einstellungen(); this._pause();
     for (const [k, n] of Object.entries(this.s)) { n.classList.add('seite', k); n.hidden = true; this.inhalt.append(n); }
     addEventListener('paste', e => { if (this.seite !== 'start' || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; const c = sauberCode(e.clipboardData?.getData('text') || ''); if (c) this._verbinde(c); });
     addEventListener('keydown', e => { if (e.key === 'Escape' && this.offen) { if (this.seite === 'einstellungen') this.zeige(this.her); else if (this.seite === 'einladung') this.zeige('start'); } });
@@ -55,6 +62,7 @@ export class Menue {
   zeige(seite) {
     if (seite === 'einstellungen' && this.seite !== 'einstellungen') this.her = this.seite;
     const war = this.seite; this.seite = seite; this.tor.dataset.seite = seite; this.tor.inert = seite === 'aus'; this.w.classList.toggle('offen', this.offen); if (document.activeElement && this.w.contains(document.activeElement)) document.activeElement.blur();
+    this.welten.classList.toggle('da', seite === 'start'); this.welten.inert = seite !== 'start'; if (seite === 'start') this._weltbilder();
     if (seite === 'aus') return;   // die alte Seite bleibt stehen, bis die Tür auf ist
     for (const [k, n] of Object.entries(this.s)) n.hidden = k !== seite;
     if (seite === 'start') { this.r = null; this._leere(); } if (seite === 'pause') this._pauseNach(); this.s[seite].querySelectorAll('.wahl, .stufen, .schalter, .regler').forEach(n => n.nach()); this._name(); if (war === 'aus') this.inhalt.scrollTop = 0;
@@ -67,7 +75,7 @@ export class Menue {
 <div class="partie"></div>
 <div class="tasten"><button type="button" class="taste haupt" data-tu="allein">Allein spielen</button><button type="button" class="taste" data-tu="eroeffnen">Raum aufmachen</button></div>
 <div class="beitritt"><div><h2>Beitreten</h2><p>Code vom Gastgeber</p></div><label class="ziffern"><input name="raumcode" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Raumcode, vier Ziffern"><b></b><b></b><b></b><b></b></label></div></section>`);
-    const o = this.o, k = n.querySelector('.partie'), setz = s => v => { o[s] = v; if (s === 'modus') figuren.nach(); try { localStorage.setItem('freihafen-partie', JSON.stringify(o)); } catch { /* privat */ } };
+    const o = this.o, k = n.querySelector('.partie'), setz = s => v => { o[s] = v; if (s === 'modus') figuren.nach(); this._merkeO(); };
     const figuren = stufen('Figuren', () => (o.modus === 'teams' ? [2, 4, 6, 8] : [2, 3, 4, 5, 6, 7, 8]).filter(z => z <= MAX_SPIELER), v => `<b>${v}</b> Figuren`, () => o.anzahl, setz('anzahl'));
     k.append(wahl('Modus', ['jeder', 'teams'].map(m => [m, REGELN[m].name]), () => o.modus, setz('modus')), stufen('Dauer', [3, 4, 5, 6, 8, 10, 15], v => `<b>${v}</b> min`, () => o.minuten, setz('minuten')),
       wahl('Stärke der Bots', Object.entries(STUFEN).map(([s, x]) => [s, x.name]), () => o.stufe, setz('stufe')), figuren);
@@ -76,8 +84,16 @@ export class Menue {
     e.oninput = () => { const c = sauberCode(e.value) || e.value.replace(/\D/g, '').slice(0, 4); e.value = c; this._male(); if (c.length === 4) this._verbinde(c); };
     e.onfocus = () => { e.setSelectionRange(9, 9); this._male(); };
   }
+  _merkeO() { try { localStorage.setItem('freihafen-partie', JSON.stringify(this.o)); } catch { /* privat */ } }
   _leere() { this.ziffern.value = ''; this._male(); }
   _verbinde(c) { this.ziffern.value = c; this._male(); this.ziffern.blur(); this.r = { code: c }; this.ruf.beitreten(c); }
+
+  /* ---------- Welten: ein Stapel Bilder am rechten Rand, unter dem rechten Daumen ---------- */
+  _welten() {
+    this.welten.append(...WELTEN.map(w => mach(`<button type="button" role="radio" data-welt="${w.id}" aria-label="${w.name}: ${w.unter}"><b>${w.name}</b><small>${w.unter}</small></button>`)));
+    waehlbar(this.welten, WELTEN.map(w => w.id), () => this.o.welt, id => { if (id === this.o.welt) return; this.o.welt = id; this._merkeO(); this.ruf.welt?.(id); });
+  }
+  _weltbilder() { this.welten.nach(); for (const b of this.welten.children) if (!b.dataset.bild) { b.dataset.bild = 1; b.prepend(weltbild(b.dataset.welt)); } }
 
   /* ---------- Einladung: wer dem Link folgt, muss einmal tippen, sonst bleiben Ton und Vollbild aus ---------- */
   _einladung() {
@@ -89,12 +105,13 @@ export class Menue {
 
   /* ---------- Raum ---------- */
   _raum() {
-    const n = this.s.raum = mach(`<section><header><button type="button" class="leise" data-tu="verlassen">${I.zurueck}Raum verlassen</button><button type="button" class="rund" data-tu="einstellungen" aria-label="Einstellungen">${I.rad}</button></header>
+    const n = this.s.raum = mach(`<section><header><button type="button" class="leise" data-tu="verlassen">${I.zurueck}Raum verlassen</button><p class="ort"><i></i><b></b></p><button type="button" class="rund" data-tu="einstellungen" aria-label="Einstellungen">${I.rad}</button></header>
 <div class="aushang"><p class="code"></p><div class="qr"></div><div class="weg"><p>Kamera auf den QR-Code halten oder die vier Ziffern eintippen.</p><button type="button" class="taste" data-tu="teilen">${I.teilen}<span>Link teilen</span></button></div></div>
 <div class="leute"><h2></h2><ol></ol><p class="spaeter">Die Runde kann schon laufen: Wer den Code hat, kommt jederzeit dazu.</p><button type="button" class="taste haupt" data-tu="starten">Los geht’s</button><p class="abwarten"><i></i>Der Gastgeber startet die Runde.</p></div></section>`); this._hoere(n);
   }
   raum(r) {
     this.r = { ...this.r, ...r }; const n = this.s.raum, { code, link, spieler = [], gastgeber } = this.r; n.classList.toggle('gastgeber', !!gastgeber); n.querySelector('.code').textContent = code;
+    const welt = r.welt || (gastgeber ? this.o.welt : this.r.welt), ort = n.querySelector('.ort'); ort.hidden = !welt; if (welt && this.ortVon !== welt) { const w = weltVon(this.ortVon = welt); ort.firstChild.dataset.welt = w.id; ort.firstChild.replaceChildren(weltbild(w.id)); ort.lastChild.textContent = w.name; }
     if (link && this.qrVon !== link) { this.qrVon = link; n.querySelector('.qr').innerHTML = qrSvg(link, { dunkel: '#071820', hell: '#f5e9d3', rand: 2 }); }
     n.querySelector('.leute h2').textContent = spieler.length < 2 ? 'Noch allein hier' : `${spieler.length} von ${MAX_SPIELER} da`;
     n.querySelector('ol').replaceChildren(...spieler.map((p, i) => { const l = mach('<li><i></i><span></span></li>'); l.firstChild.style.background = p.farbe || FARBEN[i % FARBEN.length]; l.lastChild.textContent = p.name; if (p.ich) l.append(mach('<small>du</small>')); else if (p.bot) l.append(mach('<small>Bot</small>')); return l; }));
@@ -133,8 +150,8 @@ export class Menue {
   }
   async _lizenzen() {
     if (this.mit.childElementCount) return; const fest = [{ titel: 'three.js', urheber: 'three.js authors', lizenz: 'MIT', url: 'https://threejs.org' }, { titel: 'PeerJS', urheber: 'Michelle Bu, Eric Zhang und andere', lizenz: 'MIT', url: 'https://peerjs.com' }, { titel: 'Saira Stencil One', urheber: 'Omnibus-Type', lizenz: 'OFL 1.1', url: 'https://github.com/Omnibus-Type/Saira' }, { titel: 'Sofia Sans', urheber: 'Lettersoup', lizenz: 'OFL 1.1', url: 'https://github.com/lettersoup/Sofia-Sans' }];
-    const zeig = l => this.mit.replaceChildren(...l.map(x => { const z = mach('<p><a target="_blank" rel="noopener"></a> <span></span></p>'), a = z.firstChild; a.textContent = x.titel || x.datei; if (/^https?:/.test(x.url)) a.href = x.url; z.lastChild.textContent = [x.urheber, x.lizenz, x.geaendert && 'bearbeitet'].filter(Boolean).join(', '); return z; })); zeig(fest);
-    try { const l = await (await fetch(new URL('../lizenzen.json', import.meta.url))).json(); if (Array.isArray(l)) zeig([...l, ...fest]); } catch { /* gibt es noch nicht */ }
+    const zeig = l => this.mit.replaceChildren(...l.map(x => { const z = mach('<p><a target="_blank" rel="noopener"></a> <span></span></p>'), a = z.firstChild; a.textContent = x.titel || x.datei; if (/^https?:/.test(x.url)) a.href = x.url; z.lastChild.append(`${x.urheber}, `); const l = LIZENZ[x.lizenz]; if (l) { const b = mach(`<a class="lizenz" target="_blank" rel="noopener" href="${l}"></a>`); b.textContent = x.lizenz; z.lastChild.append(b); } else z.lastChild.append(x.lizenz || ''); if (x.geaendert) z.lastChild.append(', bearbeitet'); return z; })); zeig(fest);
+    try { const l = await (await fetch(new URL('../lizenzen.json', import.meta.url))).json(); if (Array.isArray(l)) zeig([...l, ...fest.filter(f => !l.some(x => x.titel?.toLowerCase().includes(f.titel.toLowerCase())))]); } catch { /* gibt es noch nicht */ }
   }
 
   /* ---------- Gemeinsames ---------- */

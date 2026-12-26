@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <!-- Alle Zustände von Menü und Anzeige ohne Spiel dahinter.  werkzeug/probe-hud.html?z=start|einladung|raum|gast|pause|einstellungen&blatt=Knöpfe|laden|warten|meldung
-     z=spiel|schrot|rohr|knapp|teams|tot|rang|ende|teamende, links=1 für Linkshänder. Ohne „z“ stehen alle zur Auswahl. -->
+     z=spiel|schrot|rohr|knapp|teams|tot|rang|ende|teamende, links=1 für Linkshänder, grund=schnee|neon wechselt den Hintergrund, karte=40x40 prüft das Radar mit fremden Maßen. Ohne „z“ stehen alle zur Auswahl. -->
 <html lang="de">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Probe: Menü und Anzeige</title>
 <link rel="stylesheet" href="../docs/css/stil.css"><link rel="stylesheet" href="../docs/css/steuerung.css">
 <script type="importmap">{ "imports": { "three": "../docs/js/extern/three.min.js" } }</script>
-<style>#leinwand { background: radial-gradient(circle at 63% 47%, #fff3cf 0 1.5%, #ffcf86 5%, transparent 32%), linear-gradient(#33506b, #b97a5c 38%, #f0a860 49%, #6d5a4c 49.4%, #3d3a38 70%, #2a2b2c); } nav { position: absolute; z-index: 9; bottom: 4px; right: 4px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 45%; font-size: 14px; }</style>
+<style>#leinwand { background: radial-gradient(circle at 63% 47%, #fff3cf 0 1.5%, #ffcf86 5%, transparent 32%), linear-gradient(#33506b, #b97a5c 38%, #f0a860 49%, #6d5a4c 49.4%, #3d3a38 70%, #2a2b2c); } [data-grund=schnee] #leinwand { background: radial-gradient(circle at 70% 20%, #fff 0 6%, transparent 40%), linear-gradient(#bcd3e2, #eef5f9 48%, #fbfdff 49%, #dfe9f1); } [data-grund=neon] #leinwand { background: radial-gradient(circle at 74% 30%, #ff2f7e 0 5%, transparent 24%), radial-gradient(circle at 50% 78%, #19e0ff 0 4%, transparent 26%), radial-gradient(circle at 92% 70%, #ffd23f 0 4%, transparent 22%), radial-gradient(circle at 22% 82%, #36ff9a 0 3%, transparent 20%), #0b0f1c; } nav { position: absolute; z-index: 9; bottom: 4px; right: 4px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 45%; font-size: 14px; }</style>
 </head>
 <body>
 <div id="leinwand"></div><div id="hud" hidden></div><div id="steuerung"></div><main id="menue"></main>
@@ -14,9 +14,12 @@
 <script type="module">
 import { FARBEN, TEAMFARBEN, einstellungen, merke } from '../docs/js/konfig.js'; import { Hud } from '../docs/js/hud.js'; import { Menue } from '../docs/js/menue.js'; import { Steuerung } from '../docs/js/steuerung.js';
 const P = new URLSearchParams(location.search), z = P.get('z'), $ = s => document.querySelector(s), warte = ms => new Promise(r => setTimeout(r, ms)); globalThis.gerufen = [];
-merke({ name: 'Hinnerk', links: P.has('links') });
-const hud = new Hud($('#hud')), menue = new Menue($('#menue'), Object.fromEntries(['allein', 'eroeffnen', 'beitreten', 'starten', 'weiter', 'verlassen', 'einstellung', 'anordnen'].map(k => [k, (...a) => { gerufen.push([k, ...a]); console.log(k, ...a); }])));
+merke({ name: 'Hinnerk', links: P.has('links') }); document.body.dataset.grund = P.get('grund') || '';
+if (P.has('welt')) localStorage.setItem('freihafen-partie', JSON.stringify({ welt: P.get('welt') }));
+const hud = new Hud($('#hud')), menue = new Menue($('#menue'), Object.fromEntries(['allein', 'eroeffnen', 'beitreten', 'starten', 'weiter', 'verlassen', 'einstellung', 'anordnen', 'welt'].map(k => [k, (...a) => { gerufen.push([k, ...a]); console.log(k, ...a); }])));
 const steuerung = new Steuerung($('#steuerung'), einstellungen()); Object.assign(globalThis, { hud, menue, steuerung });
+const [mb, mt] = (P.get('karte') || '64x42').split('x').map(Number), kiste = (x, z, b, t, h = 2.6) => ({ art: 'kiste', form: 'quader', x, y: 0, z, b, h, t, dreh: 0 });
+const karte = P.has('karte') ? { grenzen: { x: [4, 4 + mb], z: [6, 6 + mt], y: [-1, 20] }, koerper: [kiste(4 + mb / 2, 6.5, mb, 1), kiste(4 + mb / 2, 5.5 + mt, mb, 1), kiste(4.5, 6 + mt / 2, 1, mt), kiste(3.5 + mb, 6 + mt / 2, 1, mt), kiste(12, 14, 3, 5), { ...kiste(18, 10, 5, 2, 1), dreh: .6 }] } : await (await fetch('../docs/welt/karte.json')).json(); hud.karte(karte);
 const LEUTE = ['Hinnerk', 'Klaas-Hinnerk W', 'Frauke', 'Jette', 'Momme', 'Swantje', 'Tjark', 'Fiete'];
 const zeilen = (n, teams) => LEUTE.slice(0, n).map((name, i) => ({ name, farbe: teams ? TEAMFARBEN[i % 2] : FARBEN[i], punkte: 24 - i * 3, tode: 3 + i * 2, ich: i === 1, team: teams ? i % 2 : -1 }));
 const link = 'https://aiconsultai.github.io/freihafen/#4711', leute = n => LEUTE.slice(0, n).map((name, i) => ({ name, ich: !i }));
@@ -24,7 +27,7 @@ const basis = { leben: 100, panzer: 50, schutz: 0, munition: 30, magazin: 30, re
   radar: { x: 4, z: 6, blick: .5, punkte: [{ x: 10, z: -6, farbe: FARBEN[3], feind: true }, { x: -4, z: -2, farbe: FARBEN[1], feind: true }, { x: 30, z: 18, farbe: FARBEN[2], feind: true }, { x: 6, z: 12, farbe: TEAMFARBEN[0] }] } };
 const Z = {
   start: () => menue.zeige('start'), einladung: () => { menue.zeige('start'); menue.codeVorlegen('4711'); },
-  raum: () => { menue.raum({ code: '4711', link, spieler: leute(+P.get('n') || 8), gastgeber: true }); menue.zeige('raum'); }, gast: () => { menue.raum({ code: '0826', link, spieler: leute(3), gastgeber: false }); menue.zeige('raum'); },
+  raum: () => { menue.raum({ code: '4711', link, spieler: leute(+P.get('n') || 8), gastgeber: true, welt: P.get('welt') || 'markt' }); menue.zeige('raum'); }, gast: () => { menue.raum({ code: '0826', link, spieler: leute(3), gastgeber: false, welt: 'gipfel' }); menue.zeige('raum'); },
   pause: () => { if (!P.has('allein')) menue.raum({ code: '4711', link, spieler: leute(2), gastgeber: true }); menue.zeige('pause'); }, einstellungen: () => { menue.zeige('start'); menue.zeige('einstellungen'); [...document.querySelectorAll('.reiter button')].find(b => b.textContent === P.get('blatt'))?.click(); },
   laden: () => menue.laden(+P.get('v') || .62, 'Der Hafen wird aufgebaut …'), warten: () => { menue.zeige('start'); menue.laden(null, 'Raum 4711 wird gesucht …'); }, meldung: () => { menue.zeige('start'); menue.meldung('Raum 4711 gibt es nicht. Frag nach dem Code oder mach selbst einen Raum auf.'); },
   spiel: (mehr = {}) => { hud.zeige(true); const b = () => hud.bild({ ...basis, ...mehr }); b(); setInterval(b, 60); if (matchMedia('(pointer: coarse)').matches) { steuerung.an(); steuerung.zeige({ waffen: ['gewehr', 'schrot'], platz: 0, granaten: 1, laedt: false, munition: 30, magazin: 30 }); } hud.abschuss({ von: 'Klaas-Hinnerk W', an: 'Frauke Petersen', vonFarbe: FARBEN[0], anFarbe: FARBEN[1], waffe: 'gewehr' }); hud.abschuss({ von: null, an: 'Momme', anFarbe: FARBEN[4], waffe: 'granate' }); hud.abschuss({ von: 'Hinnerk', an: 'Jette', vonFarbe: FARBEN[0], anFarbe: FARBEN[3], waffe: 'praezision', kopf: true, ich: true }); hud.hinweis('3 am Stück'); hud.hinweis('„Breitseite“ aufgenommen', true); hud.treffer('rumpf', false); },

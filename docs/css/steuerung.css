@@ -60,6 +60,7 @@
 
 /* ---- Stick ---- */
 .st-stick, .st-knauf, .st-riegel { opacity: calc(var(--deckung) * .55); transition: opacity .2s; will-change: transform; }
+.st-stick, .st-knauf { filter: drop-shadow(0 0 2px rgba(6, 16, 26, .8)) drop-shadow(0 0 7px rgba(6, 16, 26, .45)); }   /* dunkler Hof, damit der Stick auch vor Schnee zu sehen ist */
 .steuerung:not(.st-laeuft) > :is(.st-stick, .st-knauf) { transition: opacity .2s, transform .16s ease-out; }
 .st-laeuft > :is(.st-stick, .st-knauf), .st-auto > :is(.st-stick, .st-knauf) { opacity: max(var(--deckung), .5); transition: opacity .06s; }
 .st-ring { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgb(14 26 36 / .1) 40%, rgb(14 26 36 / .42)); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .5), 0 0 .1em rgb(0 0 0 / .25); }
