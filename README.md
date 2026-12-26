@@ -7,8 +7,22 @@ Ego-Shooter im Browser: verlassene Orte, Kampfroboter statt Menschen, fürs Hand
 - vier Welten: **Freihafen** (Container im Abendlicht), **Gipfelstation** (Seilbahn im Schneetreiben), **Nachtmarkt** (Neon, Regen, enge Gassen), **Palmenhaus** (Dschungel unter Glas)
 - allein gegen Bots in drei Stärken (Landratte, Matrose, Kapitän) oder mit bis zu acht Leuten auf Handys und Laptops, bunt gemischt
 - beitreten über Link, QR-Code oder Raumcode, der Code ist immer vier Ziffern
-- jeder gegen jeden oder zwei Teams, Bots füllen freie Plätze, Nachrücken geht jederzeit
+- sieben Modi, Bots spielen sie alle mit und füllen freie Plätze, Nachrücken geht jederzeit; den Modus wechselt der Gastgeber im Raum, der Code bleibt
 - vier Waffen: Lotse (Gewehr), Klabauter (Pistole), Breitseite (Schrot), Leuchtturm (Präzision), die letzten beiden liegen in der Welt aus, dazu Granaten, Heilung und Panzer
+
+## Modi
+
+| Modus | Worum es geht |
+|---|---|
+| Jeder gegen jeden | zuerst 25 Abschüsse |
+| Zwei Teams | zusammen zuerst 50 Abschüsse |
+| Flaggenraub | Flagge der anderen holen und zur eigenen bringen, dreimal. Zählt nur, wenn die eigene zu Hause ist. Wer sie trägt, kann nicht rennen |
+| Battle Royale | ein Leben, die Zone schrumpft, draußen kostet jede Sekunde Leben. Wer ausfällt, schaut den Übrigen zu |
+| Stellung halten | einen Kreis ohne Gegner halten, jede Sekunde ein Punkt, nach 45 Sekunden wandert er, zuerst 100 |
+| Waffenwechsel | jeder zweite Abschuss bringt die nächste Waffe, zuerst zehn Abschüsse |
+| Kopfgeld | wer es trägt, bekommt jede Sekunde einen Punkt und ist für alle sichtbar. Ihn abschießen heißt übernehmen, zuerst 60 |
+
+Regeln in `docs/js/modi.js`, Zahlen in `docs/js/konfig.js`.
 
 ## Steuerung
 
@@ -45,6 +59,7 @@ node tests/spiel-browser.mjs                  # ganze Runden im Browser, allein 
 node tests/netz-browser.mjs                   # Verbindungen mit drei Seiten
 node tests/handy-browser.mjs                  # der Weg am Handy mit Fingertipps
 node tests/schirm-browser.mjs                 # Stick und Knöpfe bleiben am Platz: Zoom, Daumen, Drehen, Tastatur
+node tests/modi-browser.mjs allein            # jeden neuen Modus spielen, „raum“: zu zweit mit Moduswechsel
 node tests/welten-browser.mjs                 # alle Welten laden, wechseln, als Gast nachladen
 node werkzeug/pruefe-karte.mjs gipfel         # Karte einer Welt prüfen, malt die Draufsicht
 ```

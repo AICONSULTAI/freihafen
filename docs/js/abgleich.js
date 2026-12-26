@@ -5,22 +5,48 @@ const ARTEN = ['gewehr', 'pistole', 'schrot', 'praezision'];
 /* je Figur, in dieser Reihenfolge: [Feld, Faktor, min, max] in gepackten Einheiten */
 const ZAHLEN = [['x', 100, -1e5, 1e5], ['y', 100, -1e5, 1e5], ['z', 100, -1e5, 1e5], ['vx', 10, -999, 999], ['vz', 10, -999, 999],
   ['blick', 1000, -3200, 3200], ['neig', 1000, -1600, 1600], ['schutz', 10, 0, 999], ['leben', 1, 0, 999], ['panzer', 1, 0, 999],
-  ['granaten', 1, 0, 99], ['punkte', 1, -9999, 9999], ['tode', 1, 0, 9999], ['startNr', 1, 0, 1e9], ['wiederIn', 10, 0, 999]];
+  ['granaten', 1, 0, 99], ['punkte', 1, -9999, 9999], ['tode', 1, 0, 9999], ['startNr', 1, 0, 1e9], ['wiederIn', 10, 0, 999], ['platz', 1, 0, 99]];
 const SCHALTER = ['amBoden', 'sprint', 'zoom', 'lebt'];
+
+/* Zustand des Modus als Zahlenfeld, erste Zahl = Art */
+const ORT = ['heim', 'weg', 'liegt'], c = v => Math.round(v * 100) || 0, auf = v => Math.max(0, Math.ceil(v || 0));
+function packeZiel(z) {
+  switch (z?.art) {
+    case 'flagge': return [1, ...z.f.flatMap(f => [ORT.indexOf(f.ort), f.von, c(f.x), c(f.y), c(f.z), auf(f.rest)])];
+    case 'stellung': return [2, z.nr, z.halter, auf(z.rest), z.naechste];
+    case 'royale': return [3, c(z.x), c(z.z), c(z.r), c(z.nx), c(z.nz), c(z.nr), auf(z.rest), z.schrumpft ? 1 : 0, z.uebrig];
+    case 'leiter': return [4];
+    case 'kopfgeld': return [5, z.von];
+    default: return [0];
+  }
+}
+const LAENGE = [1, 13, 5, 10, 1, 2];
+function entpackeZiel(l) {   // → undefined, wenn etwas nicht stimmt
+  if (!Array.isArray(l) || !l.every(v => ganz(v, -1e6, 1e6)) || l.length !== LAENGE[l[0]]) return undefined;
+  switch (l[0]) {
+    case 0: return null;
+    case 1: { const f = [0, 1].map(t => { const [o, von, x, y, z, rest] = l.slice(1 + t * 6, 7 + t * 6); return { ort: ORT[o], von, x: x / 100, y: y / 100, z: z / 100, rest }; }); return f.every(e => e.ort) ? { art: 'flagge', f } : undefined; }
+    case 2: return { art: 'stellung', nr: l[1], halter: l[2], rest: l[3], naechste: l[4] };
+    case 3: return { art: 'royale', x: l[1] / 100, z: l[2] / 100, r: l[3] / 100, nx: l[4] / 100, nz: l[5] / 100, nr: l[6] / 100, rest: l[7], schrumpft: !!l[8], uebrig: l[9] };
+    case 4: return { art: 'leiter' };
+    default: return { art: 'kopfgeld', von: l[1] };
+  }
+}
 
 export function packe(st) {
   return [Math.round(st.t * 1000), Math.round(st.rest * 10), st.phase === 'ende' ? 1 : 0, st.team[0], st.team[1],
     st.funde.map(f => (f ? 1 : 0)).join(''),
     st.s.map(p => [p.id, SCHALTER.reduce((m, k, i) => m | (p[k] ? 1 << i : 0), 0), ARTEN.indexOf(p.waffe), ARTEN.indexOf(p.sonder),
       ...ZAHLEN.map(([k, f]) => (k === 'leben' || k === 'panzer' || k === 'schutz' || k === 'wiederIn' ? Math.ceil((p[k] || 0) * f - 1e-6) : Math.round((p[k] || 0) * f) || 0))]),
-    st.g.map(g => [g.nr, Math.round(g.x * 100), Math.round(g.y * 100), Math.round(g.z * 100)])];
+    st.g.map(g => [g.nr, Math.round(g.x * 100), Math.round(g.y * 100), Math.round(g.z * 100)]), packeZiel(st.ziel)];
 }
 
 const ganz = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 
 export function entpacke(feld) {
-  if (!Array.isArray(feld) || feld.length !== 8) return null;
-  const [t, rest, phase, a, b, funde, s, g] = feld;
+  if (!Array.isArray(feld) || feld.length !== 9) return null;
+  const [t, rest, phase, a, b, funde, s, g, o] = feld, ziel = entpackeZiel(o);
+  if (ziel === undefined) return null;
   if (!ganz(t, 0, 1e12) || !ganz(rest, 0, 1e7) || !ganz(phase, 0, 1) || !ganz(a, -1e5, 1e5) || !ganz(b, -1e5, 1e5)) return null;
   if (typeof funde !== 'string' || funde.length > 64 || !/^[01]*$/.test(funde)) return null;
   if (!Array.isArray(s) || s.length > MAX_SPIELER || !Array.isArray(g) || g.length > 64) return null;
@@ -41,7 +67,7 @@ export function entpacke(feld) {
   }
   if (!g.every(e => Array.isArray(e) && e.length === 4 && e.every(v => ganz(v, -1e9, 1e9)))) return null;
   return {
-    t: t / 1000, rest: rest / 10, phase: phase ? 'ende' : 'laeuft', team: [a, b], funde: [...funde].map(c => c === '1'),
+    t: t / 1000, rest: rest / 10, phase: phase ? 'ende' : 'laeuft', team: [a, b], funde: [...funde].map(c => c === '1'), ziel,
     s: figuren, g: g.map(([nr, x, y, z]) => ({ nr, x: x / 100, y: y / 100, z: z / 100 })),
   };
 }

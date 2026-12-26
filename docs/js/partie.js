@@ -2,6 +2,7 @@
    Platz 1 (`sonder`) ist die Pistole oder eine gefundene Waffe; `waffe` ist die gerade gehaltene. */
 import { MAX_SPIELER, SCHRITT, FIGUR, BEWEGUNG, WAFFEN, GRANATE, LEBEN, REGELN, STUFEN, FARBEN, TEAMFARBEN, BOTNAMEN, klemme, winkel, vorwaerts } from './konfig.js';
 import { wurfBahn } from './physik.js';
+import { regelwerk, liegtAus } from './modi.js';
 
 const VERLAUF = .6, LUFT = .25, ZONEN = ['beine', 'rumpf', 'kopf'];
 const zahl = v => typeof v === 'number' && Number.isFinite(v);
@@ -18,20 +19,21 @@ function zurStrecke(p, a, b) {
 export class Partie {
   constructor({ karte, welt, modus = 'jeder', minuten = REGELN.minuten, anzahl = MAX_SPIELER, stufe = 'normal', zufall = Math.random }) {
     this.karte = karte; this.welt = welt; this.zufall = zufall;
-    this.modus = REGELN[modus]?.ziel ? modus : 'jeder';
+    this.modus = REGELN[modus]?.name ? modus : 'jeder'; this.regel = REGELN[this.modus]; this.teamspiel = !!this.regel.teams;
     this.stufe = STUFEN[stufe] ? stufe : 'normal';
     this.dauer = (zahl(minuten) && minuten > 0 ? minuten : REGELN.minuten) * 60;
     this.anzahl = klemme(Math.round(zahl(anzahl) ? anzahl : MAX_SPIELER), 1, MAX_SPIELER);
     this.spieler = new Map(); this.intern = []; this.startNrn = Array(MAX_SPIELER).fill(0);
     this.phase = 'laeuft'; this.rest = this.dauer; this.t = 0; this.teamPunkte = [0, 0];
-    this.funde = karte.fundorte.map(() => true); this.fundZeit = karte.fundorte.map(() => 0);
+    this.funde = karte.fundorte.map(f => liegtAus(this.modus, f.art)); this.fundZeit = this.funde.map(da => (da ? 0 : Infinity));
     this.granaten = []; this.nr = 0; this.liste = [];
+    this.werk = regelwerk(this); this.werk.neu();
     for (let id = 0; id < this.anzahl; id++) this._setze(id, this._botName(), true, this._kleinstesTeam());
   }
 
   /* ---- Plätze ---- */
   _kleinstesTeam() {
-    if (this.modus !== 'teams') return -1;
+    if (!this.teamspiel) return -1;
     const n = [0, 0];
     for (const p of this.spieler.values()) n[p.team]++;
     return n[1] < n[0] ? 1 : 0;
@@ -43,22 +45,26 @@ export class Partie {
     return frei[Math.floor(this.zufall() * frei.length)] ?? frei[0] ?? 'Bot';
   }
 
-  _setze(id, name, bot, team) {
+  /* alt: die Figur, die hier eben noch stand. Mit nur einem Leben übernimmt man sie, wie sie ist, sonst wäre Nachrücken ein zweites Leben. */
+  _setze(id, name, bot, team, alt = null) {
     const p = {
       id, name, bot, team, farbe: team < 0 ? FARBEN[id] : TEAMFARBEN[team],
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, amBoden: true, sprint: false, zoom: false, blick: 0, neig: 0,
       leben: LEBEN.max, panzer: 0, lebt: false, schutz: 0, waffe: 'gewehr', sonder: 'pistole', granaten: GRANATE.start,
-      punkte: 0, tode: 0, serie: 0, startNr: this.startNrn[id], wiederIn: 0,
+      punkte: 0, tode: 0, serie: 0, startNr: this.startNrn[id], wiederIn: 0, platz: 0,
     };
     this.spieler.set(id, p);
     this.intern[id] = { verlauf: [], start: -1 };
     this.liste.push({ e: 'da', id, name, bot });
-    this._start(p);
+    if (!this.regel.einLeben || (!alt && this.werk.zeit < 5)) this._start(p);
+    else if (alt?.lebt) { this._start(p, alt); p.leben = alt.leben; p.panzer = alt.panzer; }
+    else p.platz = alt?.platz || this.spieler.size;
     return p;
   }
 
   _raeume(id) {
-    this.liste.push({ e: 'weg', id, name: this.spieler.get(id).name });
+    this.werk.weg(id);
+    this.liste.push({ e: 'weg', id, name: this.spieler.get(id).name, bot: this.spieler.get(id).bot });
     this.spieler.delete(id);
     this.granaten = this.granaten.filter(g => g.von !== id);
   }
@@ -69,19 +75,19 @@ export class Partie {
     const alle = [...this.spieler.values()];
     for (let i = 2, grund = n; alle.some(p => !p.bot && p.name === n); i++) n = `${grund} ${i}`;
     const bots = alle.filter(p => p.bot);
-    let id, team;
+    let id, team, platz = null;
     if (bots.length) {
       /* der Bot aus dem Team mit den wenigsten Menschen macht Platz */
       const menschen = t => alle.filter(p => !p.bot && p.team === t).length;
-      const b = bots.sort((a, c) => menschen(a.team) - menschen(c.team) || c.id - a.id)[0];
-      ({ id, team } = b);
+      const b = bots.sort((a, c) => (this.regel.einLeben ? c.lebt - a.lebt : 0) || menschen(a.team) - menschen(c.team) || c.id - a.id)[0];
+      ({ id, team } = platz = b);
       this._raeume(id);
     } else {
       id = [...Array(MAX_SPIELER).keys()].find(i => !this.spieler.has(i));
       if (id === undefined) return -1;
       team = this._kleinstesTeam();
     }
-    this._setze(id, n, false, team);
+    this._setze(id, n, false, team, platz);
     return id;
   }
 
@@ -89,8 +95,8 @@ export class Partie {
     const p = this.spieler.get(id);
     if (!p || p.bot) return;
     this._raeume(id);
-    if (this.spieler.size < this.anzahl) this._setze(id, this._botName(), true, p.team);
-    else if (this.modus === 'teams') {
+    if (this.spieler.size < this.anzahl) this._setze(id, this._botName(), true, p.team, p);
+    else if (this.teamspiel) {
       const in0 = t => [...this.spieler.values()].filter(q => q.team === t);
       const [a, b] = [in0(0), in0(1)], gross = a.length > b.length ? a : b;
       const bot = Math.abs(a.length - b.length) > 1 && gross.find(q => q.bot);
@@ -128,15 +134,16 @@ export class Partie {
     return beste;
   }
 
-  _start(p) {
-    const s = this._startpunkt(p), i = this.intern[p.id];
+  _start(p, s = this._startpunkt(p)) {
+    const i = this.intern[p.id];
     Object.assign(p, {
       x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, amBoden: true, sprint: false, zoom: false, blick: s.blick, neig: 0,
       leben: LEBEN.max, panzer: 0, lebt: true, schutz: LEBEN.schutz, waffe: 'gewehr', sonder: 'pistole', granaten: GRANATE.start,
       serie: 0, wiederIn: 0, startNr: ++this.startNrn[p.id],
     });
     Object.assign(i, { verlauf: [{ t: this.t, x: p.x, y: p.y, z: p.z }], bereit: 0, wurfBereit: 0, getroffen: -99, lageZeit: this.t, benutzt: false });
-    this.liste.push({ e: 'start', id: p.id, x: p.x, y: p.y, z: p.z, blick: p.blick, nr: p.startNr });
+    this.werk.start(p);
+    this.liste.push({ e: 'start', id: p.id, x: p.x, y: p.y, z: p.z, blick: p.blick, nr: p.startNr, w: p.sonder });
   }
 
   /* ---- Eingaben ---- */
@@ -160,11 +167,13 @@ export class Partie {
       x: l.x, y: l.y, z: l.z, vx: v(l.vx), vy: v(l.vy), vz: v(l.vz), blick: winkel(l.blick % (Math.PI * 2)), neig: klemme(l.neig, -1.55, 1.55),
       amBoden: !!l.amBoden, sprint: !!l.sprint, zoom: !!l.zoom,
     });
-    if (l.waffe === 'gewehr' || l.waffe === p.sonder) p.waffe = l.waffe;
+    if (this._darf(p, l.waffe)) p.waffe = l.waffe;
     i.lageZeit = this.t;
     this._merkeLage(p);
     return true;
   }
+
+  _darf(p, w) { return w === p.sonder || (w === 'gewehr' && this.modus !== 'leiter'); }
 
   /* Liegt a dort, wo die Figur eben noch den Lauf haben konnte, ohne Wand dazwischen? */
   _ursprung(p, a) {
@@ -187,7 +196,7 @@ export class Partie {
     const p = this.spieler.get(id);
     if (this.phase !== 'laeuft' || !p || !p.lebt || !s || typeof s !== 'object') return false;
     const { w, a, n, t = [] } = s;
-    if (w !== 'gewehr' && w !== p.sonder) return false;
+    if (!this._darf(p, w)) return false;
     const W = WAFFEN[w], i = this.intern[id];
     if (!vektor(a) || !Array.isArray(n) || !n.length || n.length > W.kugeln || !n.every(e => vektor(e) && abstand(a, e) <= W.reichweite + 1)) return false;
     if (!Array.isArray(t) || t.length > W.kugeln) return false;
@@ -214,7 +223,7 @@ export class Partie {
       if (ZONEN.indexOf(zone) > ZONEN.indexOf(o.zone)) o.zone = zone;
       opfer.set(z, o);
     }
-    for (const [z, o] of opfer) this._schade(p, z, o.s * (p.bot ? STUFEN[this.stufe].schaden : 1), o.zone, w, [z.x - p.x, z.z - p.z]);
+    for (const [z, o] of opfer) this._schade(p, z, o.s * this._kraft(p, z), o.zone, w, [z.x - p.x, z.z - p.z]);
     this._pruefeEnde();
     return true;
   }
@@ -233,6 +242,8 @@ export class Partie {
   }
 
   /* ---- Schaden und Punkte ---- */
+  _kraft(von, an) { return von.bot ? STUFEN[this.stufe].schaden * (an.bot ? this.regel.botSchaden ?? 1 : 1) : 1; }
+
   _schade(von, an, schaden, zone, w, [dx, dz]) {
     const panzer = Math.min(an.panzer, schaden * 2 / 3);
     an.panzer -= panzer; an.leben -= schaden - panzer;
@@ -240,14 +251,26 @@ export class Partie {
     const tot = an.leben < .5, unfall = von === an, vid = unfall ? -1 : von.id;
     this.liste.push({ e: 'treffer', von: von.id, an: an.id, s: Math.round(schaden), z: zone, tot });
     if (!tot) return;
-    const l = Math.hypot(dx, dz) || 1;
-    Object.assign(an, { leben: 0, panzer: 0, lebt: false, schutz: 0, serie: 0, wiederIn: LEBEN.wiederkehr, sonder: 'pistole', waffe: 'gewehr', vx: 0, vy: 0, vz: 0 });
-    an.tode++;
-    this.liste.push({ e: 'tot', an: an.id, von: vid, w, z: zone, r: [cm(dx / l), cm(dz / l)] });
-    const nutzniesser = unfall ? an : von, punkt = unfall ? -1 : 1;
-    nutzniesser.punkte += punkt;
-    if (nutzniesser.team >= 0) this.teamPunkte[nutzniesser.team] += punkt;
+    this._stirbt(an, vid, w, zone, dx, dz);
+    const nutzniesser = unfall ? an : von, punkt = unfall ? (this.regel.einLeben ? 0 : -1) : this.regel.abschuss ?? 1;
+    nutzniesser.punkte += punkt; if (this.modus === 'leiter') nutzniesser.punkte = Math.max(0, nutzniesser.punkte);
+    if (this.modus === 'teams') this.teamPunkte[nutzniesser.team] += punkt;
+    this.werk.tot(an, von);
     if (!unfall && von.lebt && ++von.serie >= 3) this.liste.push({ e: 'serie', id: von.id, n: von.serie });
+  }
+
+  _stirbt(an, von, w, zone, dx, dz) {
+    const l = Math.hypot(dx, dz) || 1;
+    Object.assign(an, { leben: 0, panzer: 0, lebt: false, schutz: 0, serie: 0, wiederIn: this.regel.einLeben ? 0 : this.regel.wiederkehr ?? LEBEN.wiederkehr, sonder: 'pistole', waffe: 'gewehr', vx: 0, vy: 0, vz: 0 });
+    an.tode++;
+    this.liste.push({ e: 'tot', an: an.id, von, w, z: zone, r: [cm(dx / l), cm(dz / l)], ...(this.regel.einLeben ? { platz: 1 + [...this.spieler.values()].filter(p => p.lebt).length } : {}) });
+  }
+
+  /* Schaden, den niemand verursacht hat, etwa der Sturm. Panzer schützt davor nicht. */
+  _umwelt(an, schaden, w) {
+    this.intern[an.id].getroffen = this.t;
+    if ((an.leben -= schaden) >= .5) return;
+    this._stirbt(an, -1, w, 'rumpf', 0, 1); this.werk.tot(an, null);
   }
 
   _knall(g) {
@@ -258,7 +281,7 @@ export class Partie {
       if (!p.lebt || p.schutz > 0 || (p !== von && !this._feind(von, p))) continue;
       const d = Math.hypot(p.x - g.x, p.y + 1 - g.y, p.z - g.z);
       if (!(d < GRANATE.radius) || ![1.2, FIGUR.kopf.y].some(h => this.welt.sicht(g.x, g.y + .2, g.z, p.x, p.y + h, p.z))) continue;
-      const s = GRANATE.schaden * (1 - d / GRANATE.radius) * (p === von ? .5 : 1) * (von.bot ? STUFEN[this.stufe].schaden : 1);
+      const s = GRANATE.schaden * (1 - d / GRANATE.radius) * (p === von ? .5 : 1) * this._kraft(von, p);
       this._schade(von, p, s, 'knall', 'granate', [p.x - g.x, p.z - g.z]);
     }
   }
@@ -266,11 +289,16 @@ export class Partie {
   _pruefeEnde() {
     if (this.phase !== 'laeuft') return;
     const rang = [...this.spieler.values()].sort((a, b) => b.punkte - a.punkte || a.tode - b.tode || a.id - b.id);
-    const teams = this.modus === 'teams', [a, b] = this.teamPunkte;
+    if (this.regel.einLeben) { const e = this.werk.fertig(); if (e) this._schluss(e.sieger, e.rang); return; }
+    const teams = this.teamspiel, [a, b] = this.teamPunkte;
     const spitze = teams ? Math.max(a, b) : rang[0]?.punkte ?? 0;
-    if (spitze < REGELN[this.modus].ziel && this.rest > 0) return;
+    if (spitze < this.regel.ziel && this.rest > 0) return;
     const sieger = teams ? (a === b ? -1 : a > b ? 0 : 1)
       : !rang.length || (rang[1] && rang[1].punkte === rang[0].punkte && rang[1].tode === rang[0].tode) ? -1 : rang[0].id;
+    this._schluss(sieger, rang);
+  }
+
+  _schluss(sieger, rang) {
     this.phase = 'ende'; this.rest = REGELN.pause; this.granaten = [];
     this.liste.push({ e: 'ende', sieger, rang: rang.map(p => p.id) });
   }
@@ -283,7 +311,7 @@ export class Partie {
     if (this.phase === 'ende') { if (this.rest <= 0) this.neueRunde(); return; }
     for (const p of this.spieler.values()) {
       if (!p.lebt) {
-        if ((p.wiederIn = Math.max(0, p.wiederIn - dt)) <= 0) this._start(p);
+        if (!this.regel.einLeben && (p.wiederIn = Math.max(0, p.wiederIn - dt)) <= 0) this._start(p);
         continue;
       }
       p.schutz = Math.max(0, p.schutz - dt);
@@ -297,11 +325,12 @@ export class Partie {
       }
       for (const p of this.spieler.values()) {
         if (!p.lebt || Math.hypot(p.x - f.x, p.z - f.z) > 1.1 || Math.abs(p.y - f.y) > 1.2 || !this._nimm(p, f.art)) continue;
-        this.funde[k] = false; this.fundZeit[k] = f.zeit;
+        this.funde[k] = false; this.fundZeit[k] = this.regel.einLeben ? Infinity : f.zeit;
         this.liste.push({ e: 'fund', id: p.id, f: k, art: f.art });
         break;
       }
     });
+    this.werk.tick(dt);
     this.granaten = this.granaten.filter(g => {
       for (let r = Math.min(dt, g.zeit); r > 1e-6; r -= SCHRITT) wurfBahn(this.welt, g, Math.min(r, SCHRITT));
       if ((g.zeit -= dt) > 1e-6) return true;
@@ -328,7 +357,8 @@ export class Partie {
 
   neueRunde() {
     this.phase = 'laeuft'; this.rest = this.dauer; this.teamPunkte = [0, 0]; this.granaten = [];
-    this.funde = this.funde.map(() => true);
+    this.karte.fundorte.forEach((f, k) => { this.funde[k] = liegtAus(this.modus, f.art); if (this.funde[k]) this.fundZeit[k] = 0; });
+    this.werk.neu();
     this.liste.push({ e: 'neu' });
     for (const p of this.spieler.values()) { p.punkte = p.tode = 0; p.lebt = false; }
     for (const p of this.spieler.values()) this._start(p);
@@ -338,9 +368,9 @@ export class Partie {
 
   stand() {
     return {
-      t: this.t, rest: this.rest, phase: this.phase, team: [...this.teamPunkte], funde: [...this.funde],
-      s: [...this.spieler.values()].sort((a, b) => a.id - b.id).map(({ id, x, y, z, vx, vz, blick, neig, amBoden, sprint, zoom, lebt, schutz, leben, panzer, waffe, sonder, granaten, punkte, tode, startNr, wiederIn }) =>
-        ({ id, x, y, z, vx, vz, blick, neig, amBoden, sprint, zoom, lebt, schutz, leben, panzer, waffe, sonder, granaten, punkte, tode, startNr, wiederIn })),
+      t: this.t, rest: this.rest, phase: this.phase, team: [...this.teamPunkte], funde: [...this.funde], ziel: this.werk.stand(),
+      s: [...this.spieler.values()].sort((a, b) => a.id - b.id).map(({ id, x, y, z, vx, vz, blick, neig, amBoden, sprint, zoom, lebt, schutz, leben, panzer, waffe, sonder, granaten, punkte, tode, startNr, wiederIn, platz }) =>
+        ({ id, x, y, z, vx, vz, blick, neig, amBoden, sprint, zoom, lebt, schutz, leben, panzer, waffe, sonder, granaten, punkte, tode, startNr, wiederIn, platz })),
       g: this.granaten.map(({ nr, x, y, z }) => ({ nr, x, y, z })),
     };
   }

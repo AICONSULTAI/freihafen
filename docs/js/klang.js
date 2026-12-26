@@ -197,6 +197,14 @@ const KLAENGE = {
   start: [1.2, .55, 1, (c, z, h) => { const m = beide(c, z, h, .25); noten(c, m, [[0, 392], [.14, 523], [.28, 784]], .5, .6); blech(c, m, .28, 784, .6, .2); }],
   ende: [2.4, .65, 1, (c, z, h) => { const m = beide(c, z, h, .3); noten(c, m, [[0, 784], [.22, 659], [.44, 523]], .45, .55); noten(c, m, [[.72, 392], [.72, 494], [.72, 587]], 1.1, .4); }],
   serie: [.8, .6, 1, (c, z, h) => { const m = beide(c, z, h, .2); noten(c, m, [[0, 784], [.08, 988], [.16, 1175], [.24, 1568]], .3, .55, 'square'); }],
+  /* Modi: Nebelhorn vor der Zone, Böe im Sturm, Glocke für Neues, Fanfare, Alarm, Münzen */
+  warnung: [3, .75, 1, (c, z, h) => { const m = beide(c, z, h, .5), f = filter(c, m, 'lowpass', 620, .9); for (const [t, d] of [[0, 1], [1.25, 1.3]]) for (const [q, p] of [[92, .5], [138, .38], [184.6, .2]]) ton(c, f, t, d, p, q, { art: 'sawtooth', an: .09 }); }],
+  sturm: [.8, .8, 2, (c, z) => { zisch(c, z, 0, .55, 1.1, 'bandpass', um(420), { f2: 1100, q: 1.1, an: .09 }); zisch(c, z, .03, .3, .5, 'highpass', 3600, { an: .06 }); ton(c, saett(c, z), 0, .2, .5, um(120), { f2: 60 }); }],
+  gong: [1.6, .5, 1, (c, z, h) => { const m = beide(c, z, h, .3); blech(c, m, 0, 523, 1.1, .6, [1, 2.01, 2.98, 4.2]); blech(c, m, .16, 659, 1, .4, [1, 2.01, 2.98]); }],
+  erobert: [2, .65, 1, (c, z, h) => { const m = beide(c, z, h, .3); noten(c, m, [[0, 523], [.12, 659], [.24, 784], [.4, 1047]], .4, .5, 'square'); noten(c, m, [[.4, 523], [.4, 659], [.4, 784]], .9, .32); }],
+  alarm: [.9, .5, 1, (c, z, h) => { const m = beide(c, z, h, .18); noten(c, m, [[0, 622], [.16, 466], [.32, 622], [.48, 466]], .2, .5, 'square'); }],
+  stufe: [.8, .5, 1, (c, z, h) => { const m = beide(c, z, h, .2); klick(c, m, 0, 1800, .8); klick(c, m, .1, 2900, .9); noten(c, m, [[.1, 587], [.18, 880]], .3, .5); }],
+  muenzen: [1.2, .6, 1, (c, z, h) => { const m = beide(c, z, h, .25); [0, .07, .13, .22, .33].forEach((t, i) => blech(c, m, t, 2300 + i * 340, .35, .4, [1, 1.47, 2.09])); noten(c, m, [[.1, 988], [.2, 1319]], .5, .4); }],
   knall: [2.6, .98, 2, (c, z, h) => {
     const m = beide(c, z, h, .55), s = saett(c, m, 4);
     zisch(c, m, 0, .04, 1, 'highpass', 1800, { an: .0005 });

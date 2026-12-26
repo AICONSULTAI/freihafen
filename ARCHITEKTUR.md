@@ -47,7 +47,7 @@ class Figuren { constructor(szene) async lade(hol, waffenModell:(art)=>Object3D)
 ```
 ### `klang.js`
 ```js
-class Klang { entsperre() laut(0..1) hoerer(pos,blick) schuss(art,pos|null) einschlag(stoff,pos) ich(name) /* treffer kopf tot getroffen laden leer wechsel sprung landung fund granate knopf start ende serie */
+class Klang { entsperre() laut(0..1) hoerer(pos,blick) schuss(art,pos|null) einschlag(stoff,pos) ich(name) /* treffer kopf tot getroffen laden leer wechsel sprung landung fund granate knopf start ende serie, Modi: warnung sturm gong erobert alarm stufe muenzen */
   knall(pos) schritt(pos|null,stoff,sprint) umgebung(bool) welt('hafen'|'gipfel'|'markt'|'palmen') }  // pos null = eigene Figur
 ```
 ### `netz.js`, `server/local.mjs`
@@ -97,6 +97,51 @@ class Buehne { constructor(leinwand, einst) async lade(karte, welt /* Eintrag au
 
 ### `spiel.js`, `main.js`
 Fügt alles zusammen: Eingabe → Zielhilfe → `bewege` → Schuss → Partie oder Leitung → Puffer → Bild.
+
+## Modi
+
+`REGELN` und `MODI` in `konfig.js` zählen alle auf. Die Regeln jedes Modus stehen als eigene Klasse in `modi.js`, `partie.js` ruft sie nur auf. `partie.teamspiel` = zwei Teams. Der Zustand reist im Stand als `ziel` mit (`null` bei `jeder` und `teams`):
+
+| Modus | `stand.ziel` |
+|---|---|
+| `flagge` | `{art:'flagge', f:[{ort:'heim'\|'weg'\|'liegt', von:id\|-1, x,y,z, rest}, …je Team]}` Heimatorte: `karte.basen[team]` |
+| `stellung` | `{art:'stellung', nr, halter:-1\|0\|1\|2, rest, naechste}` Orte: `karte.stellungen[nr]`, 2 = umkämpft |
+| `royale` | `{art:'royale', x,z,r, nx,nz,nr, rest, schrumpft, uebrig}` jetziger Kreis, nächster Kreis, Sekunden bis zum Wechsel |
+| `leiter` | `{art:'leiter'}` Stufe = Punkte, Waffe = `LEITER[punkte]` |
+| `kopfgeld` | `{art:'kopfgeld', von:id\|-1}` |
+
+Ereignisse dazu: `{e:'flagge', was:'genommen'\|'verloren'\|'zurueck'\|'erobert', team, id}` (team = wessen Flagge) `{e:'stellung', nr}` `{e:'halter', team}` `{e:'zone', schrumpft}` `{e:'sturm', id, s}` `{e:'stufe', id, w, n}` `{e:'kopfgeld', id, von}`. Tod durch die Zone: `tot` mit `von:-1, w:"zone"`. Bei einem Leben trägt `tot` den `platz`.
+
+`karte.json` hat dafür zwei Felder: `basen: [{x,y,z},{x,y,z}]` (Flagge von Backbord, Steuerbord) und `stellungen: [{x,y,z}…]` (mindestens 4, freie Fläche um den Punkt).
+
+### `ziele.js`
+```js
+class Ziele { constructor(szene)   // alles Räumliche der Modi; ohne Aufruf unsichtbar und kostenlos
+  basis(team, {x,y,z}|null)                    // Sockel und Bodenring in Teamfarbe
+  flagge(team, {x,y,z,blick,art:'heim'|'getragen'|'liegt'}|null)   // getragen: x,y,z = Füße, Mast am Rücken der Figur
+  stellung({x,y,z,r,farbe,streit}|null)        // Kreis am Boden mit niedrigem Lichtrand
+  zone({x,z,r}|null, {x,z,r}|null)             // Sturmwand, dazu der nächste sichere Kreis am Boden
+  kopfgeld({x,y,z}|null)                       // schwebendes Zeichen über der Figur
+  bild(dt, kamera) leere() }
+```
+### `auftrag.js`
+Liest `stand.ziel` und macht daraus alles, was die Person sieht und hört: ruft `ziele.js`, liefert `felder()` für `hud.bild()` und behandelt die Ereignisse der Modi. Wer einen Modus ergänzt: Eintrag in `REGELN`/`MODI`, Klasse in `modi.js`, Zustand in `abgleich.js`, Verhalten in `ki.js: auftrag()`, Darstellung hier.
+
+### Anzeige (`hud.js`), zusätzlich
+```js
+bild({ …, namen:[links,rechts]|undefined,      // ersetzt du/Bester, etwa ['Abschüsse','übrig']
+  auftrag:{text,farbe,eilig}|null,             // eine Zeile unter der Uhr
+  traegt:{art:'flagge'|'kopfgeld',farbe}|null, // Abzeichen bei der Lebensanzeige
+  draussen:bool,                               // im Sturm: Rand und Warnung
+  marken:[{id,art:'flagge'|'basis'|'stellung'|'kopfgeld'|'zone',farbe,x,y,rand,winkel,meter}],  // CSS-Pixel; rand = am Bildrand festgehalten, winkel = Pfeilrichtung (rad, 0 = rechts, im Uhrzeigersinn)
+  radar:{…, kreise:[{x,z,r,farbe,art:'zone'|'naechste'|'stellung'}], ziele:[{x,z,farbe,art:'flagge'|'basis'|'kopfgeld'}]} })
+hinweis(text, klein, farbe)
+tot({von,farbe,waffe, platz, leute})          // platz gesetzt = ein Leben: Platz statt „Zurück in“; waffe 'zone' = vom Sturm erwischt
+zuschauen({name,farbe}|null)                   // Leiste unten: wem man zuschaut, Tippen wechselt
+rang(zeilen, {titel,rest,team,spalten:['Punkte','Tode']})   // zeile.werte:[a,b] ersetzt punkte und tode, zeile.platz ersetzt die laufende Nummer
+```
+### Menü, zusätzlich
+`o.modus` ist einer aus `MODI`. `raum({…, modus})` zeigt allen Modus und Satz; der Gastgeber ändert ihn dort über `ruf.raumWahl({modus})`. In der Pause bringt `ruf.zumRaum()` den Gastgeber mit allen zurück ins Wartezimmer, der Code bleibt.
 
 ## Welten
 

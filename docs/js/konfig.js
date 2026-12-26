@@ -1,5 +1,5 @@
 /* Alle Stellschrauben an einem Ort. Meter, Sekunden, Radiant. */
-export const PROTO = 2, MAX_SPIELER = 8, NETZ_TAKT = 1 / 20, SCHRITT = 1 / 60;
+export const PROTO = 3, MAX_SPIELER = 8, NETZ_TAKT = 1 / 20, SCHRITT = 1 / 60;
 
 export const FIGUR = { radius: .38, hoehe: 1.85, auge: 1.66, stufe: .45, kopf: { y: 1.68, r: .19 }, rumpf: { von: .75, bis: 1.5, r: .33 }, beine: { von: .1, bis: .75, r: .26 } };
 export const BEWEGUNG = { gehen: 4.7, sprint: 6.9, zoom: 2.7, zurueck: .85, anzug: 60, bremse: 50, luft: 14, sprung: 5.7, schwerkraft: 17 };
@@ -14,7 +14,25 @@ export const WAFFEN = {
 };
 export const GRANATE = { zuender: 2.2, radius: 6, schaden: 120, wurf: 15, hoch: 3.6, max: 2, start: 1 };
 export const LEBEN = { max: 100, panzer: 50, heilAb: 5, heilTempo: 18, wiederkehr: 3, schutz: 2 };
-export const REGELN = { jeder: { name: 'Jeder gegen jeden', ziel: 25 }, teams: { name: 'Zwei Teams', ziel: 50 }, minuten: 6, pause: 12 };
+/* Alle Modi. ziel = Punkte bis zum Sieg, satz = Erklärung im Menü, vorschlag = was das Menü beim Umschalten einstellt, botSchaden = Bots untereinander, damit sie die Runde nicht allein entscheiden, wiederkehr = Sekunden bis zum nächsten Leben */
+export const MODI = ['jeder', 'teams', 'flagge', 'royale', 'stellung', 'leiter', 'kopfgeld'];
+export const REGELN = {
+  jeder: { name: 'Jeder gegen jeden', ziel: 25, satz: 'Alle gegen alle. Wer zuerst 25 Abschüsse hat, gewinnt.', vorschlag: { anzahl: 6, minuten: 6 } },
+  teams: { name: 'Zwei Teams', ziel: 50, teams: true, satz: 'Backbord gegen Steuerbord. Das Team mit 50 Abschüssen gewinnt.', vorschlag: { anzahl: 6, minuten: 6 } },
+  flagge: { name: 'Flaggenraub', ziel: 3, teams: true, wiederkehr: 4, satz: 'Holt die Flagge der anderen und bringt sie zu eurer. Wer das dreimal schafft, gewinnt.', vorschlag: { anzahl: 8, minuten: 8 } },
+  royale: { name: 'Battle Royale', ziel: 0, einLeben: true, botSchaden: .4, satz: 'Ein Leben, und die Zone wird immer kleiner. Wer als Letzter steht, gewinnt.', vorschlag: { anzahl: 8, minuten: 3 } },
+  stellung: { name: 'Stellung halten', ziel: 100, teams: true, satz: 'Haltet den Kreis. Jede Sekunde ohne Gegner darin bringt einen Punkt, nach 45 Sekunden wandert er weiter.', vorschlag: { anzahl: 8, minuten: 6 } },
+  leiter: { name: 'Waffenwechsel', ziel: 10, satz: 'Nach jedem zweiten Abschuss wechselt deine Waffe. Wer zuerst zehn schafft, gewinnt.', vorschlag: { anzahl: 6, minuten: 6 } },
+  kopfgeld: { name: 'Kopfgeld', ziel: 60, abschuss: 0, satz: 'Einer trägt das Kopfgeld, sammelt jede Sekunde einen Punkt und wird von allen gejagt. Wer ihn erwischt, übernimmt.', vorschlag: { anzahl: 6, minuten: 6 } },
+  minuten: 6, pause: 12,
+};
+/* nahe: Abstand zum Aufnehmen und Abliefern, liegt: Sekunden, bis eine verlorene Flagge von selbst heimkehrt */
+export const FLAGGE = { nahe: 1.6, liegt: 20, punkte: 3, rettung: 1 };
+export const STELLUNG = { radius: 4, dauer: 45, hoehe: 2.6 };
+/* Anteile an der Rundenzeit: erst warten, dann schrumpfen auf r (Anteil am halben Kartenmaß), schaden je Sekunde draußen */
+export const ZONE = [{ warte: .13, zu: .13, r: .56, schaden: 5 }, { warte: .1, zu: .1, r: .34, schaden: 8 }, { warte: .09, zu: .09, r: .19, schaden: 12 }, { warte: .08, zu: .08, r: .09, schaden: 18 }, { warte: .08, zu: .12, r: 0, schaden: 30 }];
+export const LEITER = ['gewehr', 'gewehr', 'schrot', 'schrot', 'praezision', 'praezision', 'gewehr', 'gewehr', 'pistole', 'pistole'];
+export const KOPFGELD = { uebernahme: 5 };
 export const STUFEN = { leicht: { name: 'Landratte', reaktion: .75, fehler: .085, tempo: 3.2, schaden: .6 }, normal: { name: 'Matrose', reaktion: .45, fehler: .05, tempo: 5, schaden: .8 }, schwer: { name: 'Kapitän', reaktion: .28, fehler: .031, tempo: 7.5, schaden: 1 } };
 /* Lackierung je Platz, Teams nehmen TEAMFARBEN */
 export const FARBEN = ['#ff7a1a', '#19b5c9', '#f2c230', '#e23b4e', '#7ed14b', '#b07cff', '#f4f1ea', '#ff86c0'];

@@ -1,18 +1,20 @@
 /* Eine laufende Runde: Eingabe → Zielhilfe → Bewegung → Schuss → Partie (beim Gastgeber) oder Leitung (beim Gast) → Bild und Ton.
    Fremde Figuren kommen bei allen aus dem Puffer, die eigene läuft sofort. */
 import { Vector3 } from 'three';
-import { FIGUR, BEWEGUNG, WAFFEN, GRANATE, REGELN, NETZ_TAKT, PROTO, TEAMNAMEN, klemme, mische, winkel, vorwaerts } from './konfig.js';
+import { FIGUR, BEWEGUNG, WAFFEN, GRANATE, REGELN, NETZ_TAKT, PROTO, TEAMNAMEN, LEITER, klemme, mische, winkel, vorwaerts } from './konfig.js';
 import { bewege, trefferFigur } from './physik.js';
 import { Partie } from './partie.js';
 import { Bots } from './ki.js';
 import { Puffer, packe, entpacke } from './abgleich.js';
+import { Auftrag } from './auftrag.js';
 
 const v = new Vector3(), v2 = new Vector3(), runde2 = z => Math.round(z * 100) / 100;
 
 export class Spiel {
   constructor(teile) {
-    Object.assign(this, teile);   // buehne karte welt figuren waffen effekte klang hud steuerung hilfe einst beiRaum beiEnde
-    this.zeit = 0; this.laeuft = false; this.leitung = null; this.pause = false;
+    Object.assign(this, teile);   // buehne karte welt figuren waffen effekte ziele klang hud steuerung hilfe einst beiRaum beiEnde
+    this.zeit = 0; this.laeuft = false; this.leitung = null; this.pause = false; this.auftrag = new Auftrag(this);
+    this.steuerung.el?.addEventListener('pointerdown', () => { this.getippt = true; });   // beim Zuschauen: weiter zum Nächsten
   }
 
   /* Andere Welt: Karte und Kollision tauschen. Nur zwischen zwei Runden. */
@@ -35,19 +37,22 @@ export class Spiel {
   /* Neue Liste vom Gastgeber. Nach einer Unterbrechung ist man womöglich auf einem anderen Platz. */
   zurueck(raum) { if (raum.ich !== this.ich) { this.lebt = false; this.startNr = -1; this.totZeit = -9; } this.ich = raum.ich; this._nimmRaum(raum); }
   _anfang(modus, leitung) {
-    this.ende(); this.modus = modus; this.leitung = leitung; this.laeuft = true; this.pause = false; this.puffer = new Puffer(); this.stand = null; this.leute = new Map(); this.partie = this.bots = null;
+    this.ende(); this.modus = REGELN[modus]?.name ? modus : 'jeder'; this.regel = REGELN[this.modus]; this.teams = !!this.regel.teams; this.leitung = leitung; this.zuschau = null; this.laeuft = true; this.pause = false; this.puffer = new Puffer(); this.stand = null; this.leute = new Map(); this.partie = this.bots = null;
     this.f = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, amBoden: true }; this.blick = this.neig = 0; this.lebt = false; this.startNr = -1; this.zoom = 0; this.stoss = 0; this.rueck = 0; this.ruhig = 0;
     this.sende = 0; this.ping = 0; this.pingSeit = 0; this.schritt = 0; this.warAmBoden = true; this.fremd = new Map(); this.gefeuert = new Map(); this.tod = null; this.imVisier = 0; this.fertig = null;
-    this._ausruesten(); this.funde = []; this.waffen.sichtbar(true); this.hud.zeige(true); this.klang.umgebung(true);
+    this._ausruesten(); this.funde = []; this.waffen.sichtbar(true); this.hud.zeige(true); this.klang.umgebung(true); this.auftrag.neu(); this.dabeiSeit = this.zeit;
   }
   ende() {
     if (!this.laeuft) return; this.laeuft = false; this.leitung = null; this.partie = this.bots = null;
-    this.figuren.leere(); this.hud.zeige(false); this.hud.tot(null); this.hud.rang(null); this.waffen.sichtbar(false); this.karte.fundorte.forEach((_, i) => this.buehne.fundZeigen(i, true));
+    this.figuren.leere(); this.auftrag.leere(); this.zuschau = null; this.hud.zeige(false); this.hud.tot(null); this.hud.zuschauen?.(null); this.hud.rang(null); this.waffen.sichtbar(false); this.karte.fundorte.forEach((_, i) => this.buehne.fundZeigen(i, true));
   }
-  _ausruesten() {
+  _ausruesten(art) {
+    if (this.modus === 'leiter') { this.platz = 0; this.leiterWaffe(art && WAFFEN[art] ? art : LEITER[0], true); this.naechster = 0; this.granaten = GRANATE.start; return; }
     const m = a => ({ art: a, mag: WAFFEN[a].magazin, res: WAFFEN[a].reserve });
     this.tasche = [m('gewehr'), m('pistole')]; this.platz = 0; this.laedtBis = 0; this.wechselBis = 0; this.naechster = 0; this.waffen.setze('gewehr', true); this.granaten = GRANATE.start;
   }
+  /* Waffenwechsel: es gibt immer nur die eine, mit unbegrenztem Vorrat */
+  leiterWaffe(art, sofort) { const h = { art, mag: WAFFEN[art].magazin, res: Infinity }; this.tasche = [h, h]; this.laedtBis = this.ladeGleich = 0; this.wechselBis = sofort ? 0 : this.zeit + .35; this.stufeSeit = this.zeit; this.waffen.setze(art, sofort); }
   get inHand() { return this.tasche[this.platz]; }
 
   /* ---------- Gastgeber ---------- */
@@ -92,17 +97,17 @@ export class Spiel {
     for (const id of [...this.leute.keys()]) if (!da.has(id)) { this.leute.delete(id); this.figuren.weg(id); }
     this.beiRaum?.();
   }
-  _feind(p, r) { if (this.modus !== 'teams') return true; const ich = r.s.find(s => s[0] === this.ich); return !ich || ich[3] !== p.team; }
+  _feind(p, r) { if (!this.teams) return true; const ich = r.s.find(s => s[0] === this.ich); return !ich || ich[3] !== p.team; }
   _nimmStand(s) {
     this.stand = s; this.puffer.nimm(s, this.zeit); s.funde.forEach((da, i) => { if (this.funde[i] !== da) { this.funde[i] = da; this.buehne.fundZeigen(i, !!da); } });
-    const ich = this.selbst = s.s.find(p => p.id === this.ich); if (ich) { if (Math.abs(ich.granaten - this.granaten) && this.zeit > (this.wurfZeit || 0) + .6) this.granaten = ich.granaten; if (ich.lebt && !this.lebt && ich.startNr !== this.startNr && ich.startNr >= 0 && this.zeit > (this.totZeit || 0) + 1) this._start({ x: ich.x, y: ich.y, z: ich.z, blick: ich.blick, nr: ich.startNr }); }
+    const ich = this.selbst = s.s.find(p => p.id === this.ich); if (ich) { if (Math.abs(ich.granaten - this.granaten) && this.zeit > (this.wurfZeit || 0) + .6) this.granaten = ich.granaten; if (ich.lebt && !this.lebt && ich.startNr !== this.startNr && ich.startNr >= 0 && this.zeit > (this.totZeit || 0) + 1) this._start({ x: ich.x, y: ich.y, z: ich.z, blick: ich.blick, nr: ich.startNr, w: ich.sonder }); if (this.modus === 'leiter' && ich.lebt && this.lebt && ich.sonder !== this.tasche[0].art && this.zeit > this.stufeSeit + .8) this.leiterWaffe(ich.sonder); }
     const da = new Set(); for (const g of s.g) { da.add(g.nr); this.effekte.granate(g.nr, g); } for (const nr of this.granatenDa || []) if (!da.has(nr)) this.effekte.granate(nr, null); this.granatenDa = da;
   }
   _start(e) {
-    Object.assign(this.f, { x: e.x, y: e.y, z: e.z, vx: 0, vy: 0, vz: 0, amBoden: true }); this.blick = e.blick; this.neig = 0; this.lebt = true; this.startNr = e.nr; this.tod = null; this.zoom = 0; this.rueck = 0; this.hilfe.vergiss?.(); this._ausruesten(); this.hud.tot(null); this.waffen.sichtbar(true); this.klang.ich('start');
+    Object.assign(this.f, { x: e.x, y: e.y, z: e.z, vx: 0, vy: 0, vz: 0, amBoden: true }); this.blick = e.blick; this.neig = 0; this.lebt = true; this.startNr = e.nr; this.tod = null; this.zoom = 0; this.rueck = 0; this.zuschau = null; this.hud.zuschauen?.(null); this.hilfe.vergiss?.(); this._ausruesten(e.w); this.hud.tot(null); this.waffen.sichtbar(true); this.klang.ich('start');
   }
   _ereignis(x) {
-    const eigen = x.id === this.ich, F = this.fremd.get(x.id);
+    if (this.auftrag.ereignis(x)) return; const eigen = x.id === this.ich, F = this.fremd.get(x.id);
     switch (x.e) {
       case 'schuss': {
         this.gefeuert.set(x.id, this.zeit); if (eigen) return; this.figuren.feuer(x.id); this.klang.schuss(x.w, x.a);
@@ -119,7 +124,7 @@ export class Spiel {
       case 'tot': {
         const von = this.leute.get(x.von), an = this.leute.get(x.an), ziel = this.fremd.get(x.an);
         this.hud.abschuss({ von: von?.name, an: an?.name, vonFarbe: von?.farbe, anFarbe: an?.farbe, waffe: x.w, kopf: x.z === 'kopf', ich: x.von === this.ich || x.an === this.ich });
-        if (x.an === this.ich) { this.lebt = false; this.totZeit = this.zeit; this.tod = { von: x.von, zeit: this.zeit, y: this.f.y }; this.waffen.sichtbar(false); this.klang.ich('ende'); this._brumm(120); this.hud.tot({ von: x.von === this.ich || x.von < 0 ? null : von?.name, farbe: von?.farbe, waffe: x.w }); this.effekte.zerfall(v.set(this.f.x, this.f.y + 1, this.f.z), an?.farbe); }
+        if (x.an === this.ich) { this.lebt = false; this.totZeit = this.zeit; this.tod = { von: x.von, zeit: this.zeit, y: this.f.y }; this.waffen.sichtbar(false); this.klang.ich('ende'); this._brumm(120); this.hud.tot({ von: x.von === this.ich || x.von < 0 ? null : von?.name, farbe: von?.farbe, waffe: x.w, ...(x.platz ? { platz: x.platz, leute: this.leute.size } : {}) }); this.effekte.zerfall(v.set(this.f.x, this.f.y + 1, this.f.z), an?.farbe); }
         else if (ziel) { this.figuren.stirb(x.an, x.r || [0, 1]); this.effekte.zerfall(v.set(ziel.x, ziel.y + 1.1, ziel.z), an?.farbe); }
         break;
       }
@@ -133,9 +138,9 @@ export class Spiel {
       case 'wurf': if (!eigen) { const q = this.fremd.get(x.id); if (q) this.klang.schritt([q.x, q.y + 1.5, q.z], 'metall', true); } break;
       case 'knall': this.effekte.granate(x.nr, null); this.effekte.knall(v.set(x.x, x.y, x.z)); this.klang.knall([x.x, x.y, x.z]); this.buehne.stoss(klemme(1.4 - v.distanceTo(this.buehne.kamera.position) / 14, 0, 1)); break;
       case 'serie': { const p = this.leute.get(x.id); if (eigen) { this.klang.ich('serie'); this.hud.hinweis(`${x.n} am Stück`); } else if (p) this.hud.hinweis(`${p.name}: ${x.n} am Stück`, true); break; }
-      case 'da': case 'weg': if (!x.bot && !eigen && this.leitung) this.hud.hinweis(`${x.name} ist ${x.e === 'da' ? 'dabei' : 'weg'}`, true); break;
-      case 'ende': this.fertig = x; this.waffen.sichtbar(false); this.klang.ich('ende'); break;
-      case 'neu': this.fertig = null; this.hud.rang(null); this.hud.tot(null); break;
+      case 'da': case 'weg': if (!x.bot && !eigen && this.leitung && this.zeit > this.dabeiSeit + 4) this.hud.hinweis(`${x.name} ist ${x.e === 'da' ? 'dabei' : 'weg'}`, true); break;
+      case 'ende': this.fertig = x; this.hud.tot(null); this.hud.zuschauen?.(null); this.waffen.sichtbar(false); this.klang.ich('ende'); break;
+      case 'neu': this.fertig = null; this.zuschau = null; this.auftrag.neu(); this.hud.rang(null); this.hud.tot(null); break;
     }
   }
   _brumm(ms) { if (this.einst.vibration) try { navigator.vibrate?.(ms); } catch { /* egal */ } }
@@ -147,7 +152,7 @@ export class Spiel {
   }
 
   /* ---------- Schießen ---------- */
-  _nimm(platz, sofort) { if (platz === this.platz && !sofort) return; this.platz = platz; this.laedtBis = 0; this.wechselBis = this.zeit + .35; this.waffen.setze(this.inHand.art); this.klang.ich('wechsel'); }
+  _nimm(platz, sofort) { if ((platz === this.platz && !sofort) || this.modus === 'leiter') return; this.platz = platz; this.laedtBis = 0; this.wechselBis = this.zeit + .35; this.waffen.setze(this.inHand.art); this.klang.ich('wechsel'); }
   _lade() { const h = this.inHand, w = WAFFEN[h.art]; if (this.laedtBis || h.mag >= w.magazin || h.res <= 0) return; this.laedtBis = this.zeit + w.laden; this.waffen.laden(w.laden); this.klang.ich('laden', w.laden); }
   streuung() { const w = WAFFEN[this.inHand.art], tempo = Math.hypot(this.f.vx, this.f.vz) / BEWEGUNG.gehen; return mische(w.streuung[0] * (1 + .5 * tempo), w.streuung[1] * (1 + .8 * tempo), this.zoom) * (this.f.amBoden ? 1 : 1.7) + this.stoss; }
   _schuss() {
@@ -183,7 +188,7 @@ export class Spiel {
     if (!this.laeuft) return; const allein = !this.leitung; if (this.pause && allein) return; this.zeit += dt;
     if (this.partie) this.rechne(dt); this._fremde(dt);
     const e = this.steuerung.lese(dt); if (e.pause) this.beiPause?.();
-    this._ich(dt, this.pause ? { vor: 0, seit: 0, dBlick: 0, dNeig: 0, art: e.art } : e); this._kamera(dt, e); this._anzeige(dt, e);
+    this._ich(dt, this.pause ? { vor: 0, seit: 0, dBlick: 0, dNeig: 0, art: e.art } : e); this._zuschauen(e); this._kamera(dt, e); this.auftrag.bild(dt); this._anzeige(dt, e);
     if (!this.partie && this.leitung) {
       this.sende += dt; this.pingSeit += dt; if (this.pingSeit > 1) { this.pingSeit = 0; this.leitung.sende({ m: 'p', t: performance.now() }); }
       if (this.sende >= 1 / 30 && this.lebt) { this.sende %= 1 / 30; const f = this.f; this.leitung.sende({ m: 'l', l: [runde2(f.x), runde2(f.y), runde2(f.z), runde2(f.vx), runde2(f.vy), runde2(f.vz), Math.round(winkel(this.blick) * 1e3) / 1e3, Math.round(this.neig * 1e3) / 1e3, (f.amBoden ? 1 : 0) | (this.sprintet ? 2 : 0) | (this.zoom > .5 ? 4 : 0), this.inHand.art, this.startNr] }); }
@@ -193,7 +198,7 @@ export class Spiel {
     const lagen = this.puffer.lies(this.zeit), ich = this.leute.get(this.ich); let i = 0; this.pruef = ((this.pruef || 0) + 1) % 6;
     for (const [id, l] of lagen) {
       if (id === this.ich || !this.leute.has(id)) continue; let q = this.fremd.get(id); if (!q) this.fremd.set(id, (q = { id, sicht: false, sonne: 1, licht: 1, weg: 0 }));
-      const p = this.leute.get(id); Object.assign(q, l); q.gegner = this.modus !== 'teams' || p.team !== ich?.team;
+      const p = this.leute.get(id); Object.assign(q, l); q.gegner = !this.teams || p.team !== ich?.team;
       if (i++ % 6 === this.pruef) { const k = this.buehne.kamera.position; q.sicht = q.lebt && this.welt.sicht(k.x, k.y, k.z, q.x, q.y + 1.5, q.z); q.sonne = this.buehne.sonneAn(this.welt, q.x, q.y + 1.1, q.z); this.figuren.sichtbar?.(id, q.sicht); }
       q.licht += (q.sonne - q.licht) * Math.min(1, dt * 8); this.figuren.licht(id, q.licht); this.figuren.setze(id, q);
       if (q.lebt && q.amBoden) { q.weg += Math.hypot(q.vx, q.vz) * dt; if (q.weg > (q.sprint ? 2.5 : 2)) { q.weg = 0; if (Math.hypot(q.x - this.f.x, q.z - this.f.z) < 22) this.klang.schritt([q.x, q.y, q.z], this.unter(q.x, q.y, q.z), q.sprint); } }
@@ -217,7 +222,7 @@ export class Spiel {
     if (this.ladeGleich && this.zeit > this.ladeGleich) { this.ladeGleich = 0; if (this.inHand.mag <= 0) this._lade(); }
     if (this.laedtBis && this.zeit >= this.laedtBis) { const h = this.inHand, r = Math.min(WAFFEN[h.art].magazin - h.mag, h.res); h.mag += r; h.res -= r; this.laedtBis = 0; }
     const zoomt = e.zoom && !this.laedtBis && this.zeit > this.wechselBis; this.zoom = klemme(this.zoom + (zoomt ? dt : -dt) / .16, 0, 1);
-    this.sprintet = !!e.sprint && !feuer && !zoomt && e.vor > .3 && f.amBoden;
+    this.sprintet = !!e.sprint && !(this.teams && this.auftrag.traegt) && !feuer && !zoomt && e.vor > .3 && f.amBoden;
     /* Laufen */
     const vy = f.vy; bewege(this.welt, f, { vor: e.vor, seit: e.seit, blick: this.blick, sprint: this.sprintet, zoom: this.zoom > .5, springen: !!e.springen }, dt); const tempo = Math.hypot(f.vx, f.vz);
     if (e.springen && this.warAmBoden && !f.amBoden) this.klang.ich('sprung');
@@ -225,30 +230,40 @@ export class Spiel {
     if (f.amBoden) { this.schritt += tempo * dt; if (this.schritt > (this.sprintet ? 2.5 : 2)) { this.schritt = 0; this.klang.schritt(null, this.unter(f.x, f.y, f.z), this.sprintet); } }
     if (feuer && this.zeit >= this.naechster && this.zeit > this.wechselBis) { this.naechster = Math.max(this.naechster, this.zeit - dt); this._schuss(); }
   }
+  /* Mit nur einem Leben: nach dem Umkippen den Übrigen über die Schulter schauen, Tippen wechselt */
+  _zuschauen(e) {
+    const tipp = this.getippt || ((e.feuer || e.springen) && !this.warTipp); this.warTipp = !!(e.feuer || e.springen); this.getippt = false;
+    if (!this.regel.einLeben || this.lebt || this.fertig || !this.stand || (this.tod && this.zeit - this.tod.zeit < 3.2)) return;
+    const da = [...this.fremd.values()].filter(q => q.lebt).map(q => q.id).sort((a, b) => a - b); if (!da.length) return; const alt = this.zuschau?.id, i = da.indexOf(alt); if (i >= 0 && !(tipp && this.zeit > this.zuschau.seit + .3)) return;
+    const id = i >= 0 ? da[(i + 1) % da.length] : da.includes(this.tod?.von) && alt === undefined ? this.tod.von : da.find(n => n > alt) ?? da[0], p = this.leute.get(id); this.zuschau = { id, seit: this.zeit, blick: this.fremd.get(id).blick }; this.tod = null; this.hud.tot(null); this.hud.zuschauen?.({ name: p?.name, farbe: p?.farbe });
+  }
   _kamera(dt, e) {
-    const k = this.buehne.kamera, f = this.f;
-    if (this.tod) {   // Umkippen und zum Schützen schauen
+    const k = this.buehne.kamera, f = this.f, ihn = this.zuschau && this.fremd.get(this.zuschau.id);
+    if (ihn) {
+      const b = this.zuschau.blick += winkel(ihn.blick - this.zuschau.blick) * Math.min(1, dt * 5), y = ihn.y + 1.75, d = [Math.sin(b) * .95, .31, Math.cos(b) * .95], w = this.welt.strahl(ihn.x, y, ihn.z, ...d, 3.6), weit = w ? Math.max(.5, w.t - .3) : 3.3;
+      k.position.set(ihn.x + d[0] * weit, y + d[1] * weit, ihn.z + d[2] * weit); k.rotation.set(-.2, b, 0, 'YXZ');
+    } else if (this.tod) {   // Umkippen und zum Schützen schauen
       const t = Math.min(1, (this.zeit - this.tod.zeit) / .7), q = this.fremd.get(this.tod.von); if (q) { const soll = Math.atan2(-(q.x - f.x), -(q.z - f.z)); this.blick += winkel(soll - this.blick) * Math.min(1, dt * 3); this.neig += (klemme(Math.atan2(q.y + 1.2 - f.y - .6, Math.hypot(q.x - f.x, q.z - f.z)), -.6, .9) - this.neig) * Math.min(1, dt * 3); }
       k.position.set(f.x, f.y + mische(FIGUR.auge, .55, t * t), f.z); k.rotation.set(this.neig, this.blick, .35 * t, 'YXZ');
     } else {
       this.augeY = this.augeY === undefined || Math.abs(this.augeY - f.y) > 1 || !f.amBoden ? f.y : mische(this.augeY, f.y, Math.min(1, dt * 18));   // Stufen glätten
       k.position.set(f.x, this.augeY + FIGUR.auge, f.z); k.rotation.set(this.neig, this.blick, 0, 'YXZ');
     }
-    this.buehne.sichtfeld(mische(1, WAFFEN[this.inHand.art].zoom, this.zoom)); k.updateMatrixWorld(); this.klang.hoerer([k.position.x, k.position.y, k.position.z], this.blick);
+    this.buehne.sichtfeld(mische(1, WAFFEN[this.inHand.art].zoom, this.zoom)); k.updateMatrixWorld(); this.klang.hoerer([k.position.x, k.position.y, k.position.z], ihn ? this.zuschau.blick : this.blick);
     if ((this.lichtTakt = (this.lichtTakt || 0) + 1) % 5 === 0) this.sonneHier = this.buehne.sonneAn(this.welt, f.x, f.y + 1.4, f.z); this.sonneWeich = mische(this.sonneWeich ?? 1, this.sonneHier ?? 1, Math.min(1, dt * 7)); this.waffen.licht(this.sonneWeich);
     this.waffen.zoom(this.zoom); this.waffen.bild(dt, { tempo: this.f.amBoden ? Math.hypot(f.vx, f.vz) : 0, amBoden: f.amBoden, sprint: this.sprintet, dBlick: e.dBlick || 0, dNeig: e.dNeig || 0 }); this.effekte.bild(dt);
   }
   _anzeige(dt, e) {
-    const s = this.stand, ich = this.selbst; if (!s || !ich) return; const h = this.inHand, w = WAFFEN[h.art], f = this.f, teams = this.modus === 'teams', mein = this.leute.get(this.ich);
+    const s = this.stand, ich = this.selbst; if (!s || !ich) return; const h = this.inHand, w = WAFFEN[h.art], teams = this.teams, mein = this.leute.get(this.ich), ihn = this.zuschau && this.fremd.get(this.zuschau.id), f = ihn || this.f, { kreise, ziele, ...mehr } = this.auftrag.felder(), einLeben = this.regel.einLeben;
     const punkte = []; for (const q of this.fremd.values()) if (q.lebt && (!q.gegner || q.sicht || this.zeit - (this.gefeuert.get(q.id) ?? -9) < 2)) punkte.push({ x: q.x, z: q.z, farbe: this.leute.get(q.id)?.farbe, feind: q.gegner });
     const andere = s.s.filter(p => p.id !== this.ich).reduce((m, p) => Math.max(m, p.punkte), 0);
     this.hud.bild({ leben: this.lebt ? ich.leben : 0, panzer: ich.panzer, schutz: ich.schutz, munition: h.mag, magazin: w.magazin, reserve: h.res, waffe: h.art, laedt: this.laedtBis ? 1 - (this.laedtBis - this.zeit) / w.laden : 0, granaten: this.granaten, zoom: this.zoom, streuung: this.streuung(), visier: !!this.visier && this.lebt, lebt: this.lebt,
-      rest: s.rest, modus: this.modus, punkte: teams ? s.team[mein?.team ?? 0] : ich.punkte, fuehrung: teams ? s.team[1 - (mein?.team ?? 0)] : andere, ziel: REGELN[this.modus].ziel, team: mein?.team, radar: { x: f.x, z: f.z, blick: this.blick, punkte }, ping: this.partie ? 0 : Math.round(this.ping), fps: this.einst.fps ? this.fps : 0 });
-    this.steuerung.zeige({ waffen: this.tasche.map(t => t.art), platz: this.platz, granaten: this.granaten, laedt: this.laedtBis ? Math.max(.01, 1 - (this.laedtBis - this.zeit) / w.laden) : 0, munition: h.mag, magazin: w.magazin });
+      rest: s.rest, modus: this.modus, punkte: teams ? s.team[mein?.team ?? 0] : ich.punkte, fuehrung: teams ? s.team[1 - (mein?.team ?? 0)] : einLeben ? s.ziel?.uebrig ?? 0 : andere, ziel: this.regel.ziel, team: mein?.team, radar: { x: f.x, z: f.z, blick: ihn ? this.zuschau.blick : this.blick, punkte, kreise, ziele }, ...mehr, ping: this.partie ? 0 : Math.round(this.ping), fps: this.einst.fps ? this.fps : 0 });
+    this.steuerung.zeige({ waffen: this.modus === 'leiter' ? [h.art] : this.tasche.map(t => t.art), platz: this.platz, granaten: this.granaten, laedt: this.laedtBis ? Math.max(.01, 1 - (this.laedtBis - this.zeit) / w.laden) : 0, munition: h.mag, magazin: w.magazin });
     if (this.art !== e.art) document.body.dataset.art = this.art = e.art;
-    if (!this.lebt && !this.fertig) this.hud.wieder(Math.max(0, ich.wiederIn || 0));
-    if (this.fertig || e.tabelle) this.hud.rang(this.rangliste(), { titel: this.fertig ? this._sieger() : REGELN[this.modus].name, rest: this.fertig ? s.rest : null, team: teams ? s.team : null }); else if (this.tabelleAn) this.hud.rang(null); this.tabelleAn = !!(this.fertig || e.tabelle);
+    if (!this.lebt && !this.fertig && !einLeben) this.hud.wieder(Math.max(0, ich.wiederIn || 0));
+    if (this.fertig || e.tabelle) this.hud.rang(this.rangliste(), { titel: this.fertig ? this._sieger() : this.regel.name, rest: this.fertig ? s.rest : null, team: teams ? s.team : null, ...(einLeben ? { spalten: ['Abschüsse'] } : {}) }); else if (this.tabelleAn) this.hud.rang(null); this.tabelleAn = !!(this.fertig || e.tabelle);
   }
-  rangliste() { return this.stand.s.map(p => ({ ...this.leute.get(p.id), id: p.id, punkte: p.punkte, tode: p.tode })).filter(p => p.name).sort((a, b) => (this.modus === 'teams' ? a.team - b.team : 0) || b.punkte - a.punkte || a.tode - b.tode); }
-  _sieger() { const x = this.fertig; if (this.modus === 'teams') return x.sieger < 0 ? 'Unentschieden' : `${TEAMNAMEN[x.sieger]} gewinnt`; const p = this.leute.get(x.sieger); return !p ? 'Unentschieden' : p.ich ? 'Gewonnen!' : `${p.name} gewinnt`; }
+  rangliste() { const eins = this.regel.einLeben; return this.stand.s.map(p => ({ ...this.leute.get(p.id), id: p.id, punkte: p.punkte, tode: p.tode, ...(eins ? { werte: [p.punkte], platz: p.platz || '' } : {}) })).filter(p => p.name).sort((a, b) => (this.teams ? a.team - b.team : 0) || (eins ? (a.platz || 0) - (b.platz || 0) : 0) || b.punkte - a.punkte || a.tode - b.tode); }
+  _sieger() { const x = this.fertig; if (this.teams) return x.sieger < 0 ? 'Unentschieden' : `${TEAMNAMEN[x.sieger]} gewinnt`; const p = this.leute.get(x.sieger); return !p ? 'Unentschieden' : p.ich ? 'Gewonnen!' : `${p.name} ${this.regel.einLeben ? 'überlebt' : 'gewinnt'}`; }
 }

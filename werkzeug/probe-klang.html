@@ -27,7 +27,7 @@ const STOFFE = ['metall', 'beton', 'holz', 'glas', 'schnee', 'erde', 'blatt', 'w
 gruppe('Welt wählen (Hall und Umgebung)', ['hafen', 'gipfel', 'markt', 'palmen'], n => klang.welt(n));
 gruppe('Schuss', ['gewehr', 'pistole', 'schrot', 'praezision'], n => klang.schuss(n, pos()));
 gruppe('Dauerfeuer', ['Salve', 'Gefecht'], n => { let i = 0; const u = setInterval(() => { if (n === 'Salve') klang.schuss('gewehr', pos()); else for (let k = 0; k < 4; k++) klang.schuss(['gewehr', 'pistole', 'schrot', 'praezision'][k], { x: Math.random() * 40 - 20, y: 0, z: -Math.random() * 40 }); if (++i > 20) clearInterval(u); }, 105); });
-gruppe('Ich', ['treffer', 'kopf', 'tot', 'getroffen', 'laden', 'leer', 'wechsel', 'sprung', 'landung', 'fund', 'granate', 'knopf', 'start', 'ende', 'serie'], n => klang.ich(n));
+gruppe('Ich', ['treffer', 'kopf', 'tot', 'getroffen', 'laden', 'leer', 'wechsel', 'sprung', 'landung', 'fund', 'granate', 'knopf', 'start', 'ende', 'serie', 'warnung', 'sturm', 'gong', 'erobert', 'alarm', 'stufe', 'muenzen'], n => klang.ich(n));
 gruppe('Knall', ['knall'], () => klang.knall(pos()));
 gruppe('Schritt', STOFFE, n => { let i = 0; const u = setInterval(() => { klang.schritt(pos(), n, false); if (++i > 5) clearInterval(u); }, 340); });
 gruppe('Einschlag', STOFFE, n => klang.einschlag(n, pos() || { x: 0, y: 0, z: -3 }));

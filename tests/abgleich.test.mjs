@@ -4,9 +4,9 @@ import { packe, entpacke, Puffer } from '../docs/js/abgleich.js';
 
 const figur = (id, o = {}) => ({
   id, x: -31.99, y: 2.59, z: -20.25, vx: -6.9, vz: 6.9, blick: -3.1, neig: -1.5, amBoden: true, sprint: true, zoom: false, lebt: true, schutz: 1.9,
-  leben: 100, panzer: 50, waffe: 'praezision', sonder: 'praezision', granaten: 2, punkte: 25, tode: 25, startNr: 123, wiederIn: 2.9, ...o,
+  leben: 100, panzer: 50, waffe: 'praezision', sonder: 'praezision', granaten: 2, punkte: 25, tode: 25, startNr: 123, wiederIn: 2.9, platz: 0, ...o,
 });
-const stand = (t, s = [figur(0)]) => ({ t, rest: 300, phase: 'laeuft', team: [50, 49], funde: Array(15).fill(true), s, g: [] });
+const stand = (t, s = [figur(0)]) => ({ t, rest: 300, phase: 'laeuft', team: [50, 49], funde: Array(15).fill(true), s, g: [], ziel: null });
 const lauf = (t, o = {}) => stand(t, [figur(0, { x: t * 5, y: 0, z: 0, vx: 5, vz: 0, blick: 0, neig: 0, ...o })]);
 
 test('packe und entpacke: hin und zurück, knapp', () => {
@@ -20,7 +20,7 @@ test('packe und entpacke: hin und zurück, knapp', () => {
 
 test('entpacke liefert bei Unsinn null', () => {
   const gut = packe(stand(1, [figur(0), figur(1)]));
-  for (const u of [null, undefined, 5, 'x', {}, [], [1, 2, 3], Array(8).fill(null)]) assert.equal(entpacke(u), null);
+  for (const u of [null, undefined, 5, 'x', {}, [], [1, 2, 3], Array(8).fill(null), Array(9).fill(null)]) assert.equal(entpacke(u), null);
   for (let i = 0; i < gut.length; i++) for (const u of [null, NaN, {}, 'z', -1.5, [null]]) {
     const k = structuredClone(gut); k[i] = u;
     assert.equal(entpacke(k), null, `Feld ${i}`);

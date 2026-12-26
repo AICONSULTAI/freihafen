@@ -1,9 +1,10 @@
 /* Startseite, Raum, Einstellungen, Pause, Ladebalken und Meldungen. Die Fläche ist eine Containertür, die beim Losspielen aufschwingt.
    laden(0…1, text) = Vorhang mit echtem Fortschritt, laden(null, text) = kurz warten, laden(1) = fertig. codeVorlegen(code) = Einladung aus einem Link. */
-import { STANDARD, REGELN, STUFEN, MAX_SPIELER, FARBEN, einstellungen, merke } from './konfig.js';
+import { STANDARD, MODI, REGELN, STUFEN, MAX_SPIELER, FARBEN, einstellungen, merke } from './konfig.js';
 import { WELTEN, weltVon } from './welten.js';
 import { qrSvg } from './qr.js';
 import { sauberCode } from './netz.js';
+import { zeichen } from './hud.js';
 
 const NAMEN = ['Hinnerk', 'Frauke', 'Onno', 'Geeske', 'Sönke', 'Levke', 'Enno', 'Okka', 'Wilko', 'Inken', 'Tede', 'Gesche', 'Eike', 'Tomke', 'Boje', 'Silke', 'Haye', 'Telse', 'Jelto', 'Meike'], MAX_NAME = 14;
 const mach = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -13,6 +14,13 @@ const I = {
   neu: bild('M19 5v5h-5M5 19v-5h5M18.2 10A7 7 0 0 0 6 8M5.8 14A7 7 0 0 0 18 16'), zurueck: bild('M14.5 5L7.5 12l7 7'), teilen: bild('M12 15V3.5m0 0L8 7.5m4-4l4 4M5 12v8h14v-8'), raus: bild('M14 4h5v16h-5M4 12h11m0 0l-4-4m4 4l-4 4'),
 };
 const los = p => { try { const x = localStorage.getItem('freihafen-partie'); return { ...p, ...JSON.parse(x || '{}') }; } catch { return p; } };
+/* Was der Modus erlaubt. Gespeicherte Werte können alt, fremd oder kaputt sein: Unbekanntes wird zum Vorschlag des Modus, Unpassendes zum nächsten erlaubten Wert */
+const ANZAHL = m => (REGELN[m].teams ? [2, 4, 6, 8] : m === 'royale' ? [4, 5, 6, 7, 8] : [2, 3, 4, 5, 6, 7, 8]).filter(z => z <= MAX_SPIELER), MINUTEN = m => (m === 'royale' ? [2, 3, 4, 5] : [3, 4, 5, 6, 8, 10, 15]);
+const passend = (liste, v) => liste.find(w => w >= v) ?? liste.at(-1);
+function saubere(o) {
+  if (!MODI.includes(o.modus)) o.modus = 'jeder'; if (!Object.keys(STUFEN).includes(o.stufe)) o.stufe = 'normal'; o.welt = weltVon(o.welt).id; const v = REGELN[o.modus].vorschlag;
+  o.anzahl = passend(ANZAHL(o.modus), Number.isFinite(o.anzahl) ? o.anzahl : v.anzahl); o.minuten = passend(MINUTEN(o.modus), Number.isFinite(o.minuten) ? o.minuten : v.minuten); return o;
+}
 const LIZENZ = { 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/deed.de', 'CC0 1.0': 'https://creativecommons.org/publicdomain/zero/1.0/deed.de', 'OFL 1.1': 'https://openfontlicense.org' };
 /* Fehlt das Bild, bleibt der Farbverlauf der Welt darunter stehen */
 const weltbild = id => { const n = new Image(); n.alt = ''; n.decoding = 'async'; n.onerror = () => n.remove(); n.src = new URL(`../bilder/welt-${id}.webp`, import.meta.url).href; return n; };
@@ -25,6 +33,11 @@ function wahl(name, werte, hol, setz) {
 function waehlbar(n, werte, hol, setz) {
   const k = [...n.children]; n.nach = () => k.forEach((b, i) => { const an = hol() === werte[i]; b.setAttribute('aria-checked', an); b.tabIndex = an ? 0 : -1; });
   k.forEach((b, i) => { b.onclick = () => { setz(werte[i]); n.nach(); }; b.onkeydown = e => { const r = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (r) { e.preventDefault(); const z = k[(i + r + k.length) % k.length]; z.click(); z.focus(); } }; }); n.nach(); return n;
+}
+/* Alle Modi nebeneinander, jeder mit Zeichen und Namen in zwei Zeilen */
+const ZEILEN = { jeder: 'Jeder gegen<br>jeden', flagge: 'Flaggen-<br>raub', leiter: 'Waffen-<br>wechsel' };
+function modi(hol, setz) {
+  return waehlbar(mach(`<div class="modi" role="radiogroup" aria-label="Modus">${MODI.map(m => `<button type="button" role="radio" data-modus="${m}" aria-label="${REGELN[m].name}">${zeichen(m)}<span>${ZEILEN[m] || REGELN[m].name.replace(' ', '<br>')}</span></button>`).join('')}</div>`), MODI, hol, setz);
 }
 function stufen(name, werte, text, hol, setz) {
   const n = mach(`<div class="stufen" role="group" aria-label="${name}"><button type="button" aria-label="${name}: weniger">−</button><output></output><button type="button" aria-label="${name}: mehr">+</button></div>`), [minus, o, plus] = n.children;
@@ -44,8 +57,7 @@ function regler(name, von, bis, schritt, text, hol, setz) {
 
 export class Menue {
   constructor(wurzel, rueckruf) {
-    this.ruf = rueckruf; this.w = wurzel; this.einst = einstellungen(); this.o = los({ welt: WELTEN[0].id, modus: 'jeder', stufe: 'normal', anzahl: 6, minuten: REGELN.minuten }); this.seite = 'aus'; this.gast = null;
-    if (!REGELN[this.o.modus]?.name) this.o.modus = 'jeder'; if (!STUFEN[this.o.stufe]) this.o.stufe = 'normal'; this.o.welt = weltVon(this.o.welt).id;
+    this.ruf = rueckruf; this.w = wurzel; this.einst = einstellungen(); this.o = saubere(los({})); this.seite = 'aus'; this.gast = null;
     if (!this.einst.name) merke({ name: NAMEN[Math.random() * NAMEN.length | 0] });
     wurzel.innerHTML = `<div class="tor" data-seite="aus" inert><div class="blech"></div><div class="holm"><i></i><b></b><i></i></div><div class="inhalt"></div></div>
 <div class="vorhang" hidden><h1>Freihafen</h1><div class="stapel" role="progressbar" aria-label="Laden" aria-valuemin="0" aria-valuemax="100">${'<i></i>'.repeat(14)}</div><p></p></div>
@@ -65,25 +77,26 @@ export class Menue {
     this.welten.classList.toggle('da', seite === 'start'); this.welten.inert = seite !== 'start'; if (seite === 'start') this._weltbilder();
     if (seite === 'aus') return;   // die alte Seite bleibt stehen, bis die Tür auf ist
     for (const [k, n] of Object.entries(this.s)) n.hidden = k !== seite;
-    if (seite === 'start') { this.r = null; this._leere(); } if (seite === 'pause') this._pauseNach(); this.s[seite].querySelectorAll('.wahl, .stufen, .schalter, .regler').forEach(n => n.nach()); this._name(); if (war === 'aus') this.inhalt.scrollTop = 0;
+    if (seite === 'start') { this.r = null; this._leere(); } if (seite === 'pause') this._pauseNach(); this.s[seite].querySelectorAll('.modi, .wahl, .stufen, .schalter, .regler').forEach(n => n.nach()); this._name(); if (war === 'aus') this.inhalt.scrollTop = 0;
   }
 
   /* ---------- Startseite ---------- */
   _start() {
-    const n = this.s.start = mach(`<section><header><h1>Freihafen</h1><button type="button" class="rund" data-tu="einstellungen" aria-label="Einstellungen">${I.rad}</button></header>
-<div class="name"><label><span>Name</span><input data-name maxlength="${MAX_NAME}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label><button type="button" class="rund" data-tu="wuerfeln" aria-label="Anderer Name">${I.neu}</button></div>
-<div class="partie"></div>
+    const n = this.s.start = mach(`<section><header><h1>Freihafen</h1><div class="name"><label><span>Name</span><input data-name maxlength="${MAX_NAME}" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label><button type="button" class="rund" data-tu="wuerfeln" aria-label="Anderer Name">${I.neu}</button></div><button type="button" class="rund" data-tu="einstellungen" aria-label="Einstellungen">${I.rad}</button></header>
+<div class="modus"><p class="satz" aria-live="polite"></p></div><div class="partie"></div>
 <div class="tasten"><button type="button" class="taste haupt" data-tu="allein">Allein spielen</button><button type="button" class="taste" data-tu="eroeffnen">Raum aufmachen</button></div>
 <div class="beitritt"><div><h2>Beitreten</h2><p>Code vom Gastgeber</p></div><label class="ziffern"><input name="raumcode" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Raumcode, vier Ziffern"><b></b><b></b><b></b><b></b></label></div></section>`);
-    const o = this.o, k = n.querySelector('.partie'), setz = s => v => { o[s] = v; if (s === 'modus') figuren.nach(); this._merkeO(); };
-    const figuren = stufen('Figuren', () => (o.modus === 'teams' ? [2, 4, 6, 8] : [2, 3, 4, 5, 6, 7, 8]).filter(z => z <= MAX_SPIELER), v => `<b>${v}</b> Figuren`, () => o.anzahl, setz('anzahl'));
-    k.append(wahl('Modus', ['jeder', 'teams'].map(m => [m, REGELN[m].name]), () => o.modus, setz('modus')), stufen('Dauer', [3, 4, 5, 6, 8, 10, 15], v => `<b>${v}</b> min`, () => o.minuten, setz('minuten')),
-      wahl('Stärke der Bots', Object.entries(STUFEN).map(([s, x]) => [s, x.name]), () => o.stufe, setz('stufe')), figuren);
+    const o = this.o, k = n.querySelector('.partie'), setz = s => v => { if (o[s] === v) return; o[s] = v; this._merkeO(); }, feld = (titel, text) => `<small>${titel}</small><b>${text}</b>`, zeile = n.querySelector('.satz');
+    const minuten = stufen('Dauer', () => MINUTEN(o.modus), v => feld(o.modus === 'royale' ? 'Zone zu nach' : 'Dauer', `${v} min`), () => o.minuten, setz('minuten')), figuren = stufen('Figuren', () => ANZAHL(o.modus), v => feld('Figuren', v), () => o.anzahl, setz('anzahl'));
+    k.append(minuten, figuren, stufen('Stärke der Bots', Object.keys(STUFEN), v => feld('Bots', STUFEN[v].name), () => o.stufe, setz('stufe')));
+    const wahl = modi(() => o.modus, m => this._modus(m)), nach = wahl.nach; wahl.nach = () => { nach(); zeile.textContent = REGELN[o.modus].satz; minuten.nach(); figuren.nach(); }; n.querySelector('.modus').prepend(wahl); wahl.nach();
     this._hoere(n); const e = this.ziffern = n.querySelector('.ziffern input'), felder = [...n.querySelectorAll('.ziffern b')];
     this._male = () => { felder.forEach((f, i) => { f.textContent = e.value[i] || ''; f.classList.toggle('hier', i === e.value.length); }); };
     e.oninput = () => { const c = sauberCode(e.value) || e.value.replace(/\D/g, '').slice(0, 4); e.value = c; this._male(); if (c.length === 4) this._verbinde(c); };
     e.onfocus = () => { e.setSelectionRange(9, 9); this._male(); };
   }
+  /* Ein anderer Modus bringt seinen Vorschlag für Figuren und Dauer mit, danach ist beides frei */
+  _modus(m) { if (m === this.o.modus) return false; Object.assign(this.o, { modus: m }, REGELN[m].vorschlag); this._merkeO(); return true; }
   _merkeO() { try { localStorage.setItem('freihafen-partie', JSON.stringify(this.o)); } catch { /* privat */ } }
   _leere() { this.ziffern.value = ''; this._male(); }
   _verbinde(c) { this.ziffern.value = c; this._male(); this.ziffern.blur(); this.r = { code: c }; this.ruf.beitreten(c); }
@@ -106,13 +119,18 @@ export class Menue {
   /* ---------- Raum ---------- */
   _raum() {
     const n = this.s.raum = mach(`<section><header><button type="button" class="leise" data-tu="verlassen">${I.zurueck}Raum verlassen</button><p class="ort"><i></i><b></b></p><button type="button" class="rund" data-tu="einstellungen" aria-label="Einstellungen">${I.rad}</button></header>
-<div class="aushang"><p class="code"></p><div class="qr"></div><div class="weg"><p>Kamera auf den QR-Code halten oder die vier Ziffern eintippen.</p><button type="button" class="taste" data-tu="teilen">${I.teilen}<span>Link teilen</span></button></div></div>
-<div class="leute"><h2></h2><ol></ol><p class="spaeter">Die Runde kann schon laufen: Wer den Code hat, kommt jederzeit dazu.</p><button type="button" class="taste haupt" data-tu="starten">Los geht’s</button><p class="abwarten"><i></i>Der Gastgeber startet die Runde.</p></div></section>`); this._hoere(n);
+<div class="aushang"><p class="code"></p><button type="button" class="taste" data-tu="teilen">${I.teilen}<span>Link teilen</span></button><div class="qr"></div></div>
+<div class="gilt"><i class="schild"></i><h2></h2><p class="satz" aria-live="polite"></p></div>
+<div class="leute"><h2></h2><ol></ol><p class="spaeter"></p><button type="button" class="taste haupt" data-tu="starten">Los geht’s</button><p class="abwarten"><i></i>Der Gastgeber startet die Runde.</p></div></section>`); this.raumModi = modi(() => this.r?.modus ?? this.o.modus, m => { if (!this._modus(m)) return; const { modus, anzahl, minuten } = this.o; this.raum({ ...this.r, modus }); this.ruf.raumWahl?.({ modus, anzahl, minuten }); }); n.querySelector('.gilt').prepend(this.raumModi); this._hoere(n);
   }
   raum(r) {
     this.r = { ...this.r, ...r }; const n = this.s.raum, { code, link, spieler = [], gastgeber } = this.r; n.classList.toggle('gastgeber', !!gastgeber); n.querySelector('.code').textContent = code;
     const welt = r.welt || (gastgeber ? this.o.welt : this.r.welt), ort = n.querySelector('.ort'); ort.hidden = !welt; if (welt && this.ortVon !== welt) { const w = weltVon(this.ortVon = welt); ort.firstChild.dataset.welt = w.id; ort.firstChild.replaceChildren(weltbild(w.id)); ort.lastChild.textContent = w.name; }
     if (link && this.qrVon !== link) { this.qrVon = link; n.querySelector('.qr').innerHTML = qrSvg(link, { dunkel: '#071820', hell: '#f5e9d3', rand: 2 }); }
+    /* Modus: der Gastgeber wählt, alle anderen sehen, was gilt */
+    const o = this.o, m = MODI.includes(this.r.modus) ? this.r.modus : gastgeber ? o.modus : null, gilt = n.querySelector('.gilt'), war = this.giltVon; gilt.hidden = !m; this.giltVon = m;
+    if (m) { this.r.modus = m; this.raumModi.nach(); if (war !== m) { gilt.querySelector('.schild').innerHTML = zeichen(m); gilt.querySelector('h2').textContent = REGELN[m].name; gilt.querySelector('.satz').textContent = REGELN[m].satz; if (war && !gastgeber && this.seite === 'raum') gilt.querySelector('.schild').animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' }); } }
+    n.querySelector('.spaeter').textContent = gastgeber && o.modus === m ? `${spieler.length < o.anzahl ? `Bots füllen auf ${o.anzahl} auf. ` : ''}${m === 'royale' ? `Nach ${o.minuten}\u00a0Minuten ist die Zone zu.` : `Eine Runde dauert ${o.minuten}\u00a0Minuten.`}` : 'Wer den Code hat, kommt jederzeit dazu.';
     n.querySelector('.leute h2').textContent = spieler.length < 2 ? 'Noch allein hier' : `${spieler.length} von ${MAX_SPIELER} da`;
     n.querySelector('ol').replaceChildren(...spieler.map((p, i) => { const l = mach('<li><i></i><span></span></li>'); l.firstChild.style.background = p.farbe || FARBEN[i % FARBEN.length]; l.lastChild.textContent = p.name; if (p.ich) l.append(mach('<small>du</small>')); else if (p.bot) l.append(mach('<small>Bot</small>')); return l; }));
   }
@@ -125,9 +143,9 @@ export class Menue {
   /* ---------- Pause ---------- */
   _pause() {
     this.s.pause = mach(`<section><header><h1>Pause</h1></header><div class="tasten"><button type="button" class="taste haupt" data-tu="weiter">Weiter</button><button type="button" class="taste" data-tu="einstellungen">${I.rad}Einstellungen</button></div>
-<div class="nachruecken"><div><h2>Raum</h2><p class="code"></p></div><p>Wer den Code hat, rückt jederzeit nach.</p><button type="button" class="taste" data-tu="teilen">${I.teilen}<span>Link teilen</span></button></div><button type="button" class="leise" data-tu="verlassen">${I.raus}<span></span></button></section>`); this._hoere(this.s.pause);
+<div class="nachruecken"><div><h2>Raum</h2><p class="code"></p></div><button type="button" class="taste" data-tu="teilen">${I.teilen}<span>Link teilen</span></button><p class="nach">Wer den Code hat, rückt jederzeit nach.</p><button type="button" class="taste raumhin" data-tu="zumRaum">Zurück in den Raum</button><p class="raumhin">Alle kommen mit, und du kannst den Modus wechseln.</p></div><button type="button" class="leise" data-tu="verlassen">${I.raus}<span></span></button></section>`); this._hoere(this.s.pause);
   }
-  _pauseNach() { const n = this.s.pause, c = this.r?.code; n.querySelector('.nachruecken').hidden = !c; n.querySelector('.code').textContent = c || ''; n.querySelector('.leise span').textContent = !c ? 'Runde beenden' : this.r.gastgeber ? 'Raum schließen, für alle' : 'Raum verlassen'; n.classList.toggle('imRaum', !!c); }
+  _pauseNach() { const n = this.s.pause, c = this.r?.code; n.querySelector('.nachruecken').hidden = !c; n.querySelector('.code').textContent = c || ''; n.querySelector('.leise span').textContent = !c ? 'Runde beenden' : this.r.gastgeber ? 'Raum schließen, für alle' : 'Raum verlassen'; n.classList.toggle('imRaum', !!c); const wirt = !!(c && this.r.gastgeber); n.classList.toggle('wirt', wirt); for (const k of n.querySelectorAll('.raumhin')) k.hidden = !wirt; }
 
   /* ---------- Einstellungen ---------- */
   _einstellungen() {
@@ -170,7 +188,7 @@ export class Menue {
       case 'zurueck': this.zeige(this.her || 'start'); break;
       case 'einstellungen': case 'start': this.zeige(was); break;
       case 'teilen': this._teile(); break;
-      default: this.ruf[was]?.();   // starten, weiter, verlassen
+      default: this.ruf[was]?.();   // starten, weiter, verlassen, zumRaum
     }
   }
   laden(teil, text = '') {

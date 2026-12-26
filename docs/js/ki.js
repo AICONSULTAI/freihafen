@@ -1,5 +1,5 @@
 /* Die Bots: Wegenetz aus der Welt, Wahrnehmung, Zielen, Kampf. Kein DOM, kein three. */
-import { FIGUR, WAFFEN, GRANATE, STUFEN, klemme, winkel, vorwaerts } from './konfig.js';
+import { FIGUR, WAFFEN, GRANATE, STUFEN, STELLUNG, klemme, winkel, vorwaerts } from './konfig.js';
 import { bewege, trefferFigur } from './physik.js';
 
 const MASCHE = 1, FALL_MAX = 3.1;
@@ -154,13 +154,16 @@ export class Bots {
   constructor({ karte, welt, partie, zufall = Math.random }) {
     this.karte = karte; this.welt = welt; this.partie = partie; this.zufall = zufall;
     this.netz = new Wegenetz(welt, karte);
+    const einLeben = !!partie.regel?.einLeben; this.weitsicht = einLeben ? 26 : 65; this.hoerweite = einLeben ? 14 : 30;   // mit nur einem Leben schleichen sie eher
     this.merk = new Map(); this.schlange = []; this.t = 0;
     /* mithören: jeder Schuss macht Lärm und verrät Getroffenen die Richtung */
     const schuss = partie.schuss.bind(partie);
     partie.schuss = (id, m) => { const ok = schuss(id, m); if (ok !== false) this.gehoert(id, m); return ok; };
   }
   stufe() { return STUFEN[this.partie.stufe] || STUFEN.normal; }
-  feind(a, b) { return a.id !== b.id && (this.partie.modus !== 'teams' || a.team !== b.team); }
+  feind(a, b) { return a.id !== b.id && (a.team < 0 || a.team !== b.team); }
+  /* trägt gerade, was alle wollen: fremde Flagge oder Kopfgeld */
+  traegt(id) { const w = this.partie.werk; return w.von === id || !!w.f?.some(f => f.von === id); }
   w(a, b) { return a + this.zufall() * (b - a); }
   gauss() { return (this.zufall() + this.zufall() + this.zufall() - 1.5) * 1.3; }
 
@@ -171,7 +174,7 @@ export class Bots {
       const s = this.partie.spieler.get(bid);
       if (!s?.lebt || !this.feind(s, von)) continue;
       const getroffen = m.t?.some(t => t[0] === bid);
-      if (!getroffen && Math.hypot(von.x - s.x, von.z - s.z) > 30) continue;
+      if (!getroffen && Math.hypot(von.x - s.x, von.z - s.z) > this.hoerweite) continue;
       const alt = b.kennt.get(id), u = getroffen ? 1 : 3;
       if (getroffen && b.ziel == null) b.neuGehoert = true;
       if (alt?.sichtbar) { if (getroffen) alt.getroffen = this.t; continue; }
@@ -225,7 +228,7 @@ export class Bots {
         const dx = z.x - s.x, dz = z.z - s.z, d = Math.hypot(dx, dz);
         /* wer einen eben getroffen hat oder schon im Visier ist, bleibt auch außerhalb des Blickfelds bemerkt */
         const im = d < 4 || k?.sichtbar || this.t - (k?.getroffen ?? -9) < .6 || Math.abs(winkel(Math.atan2(-dx, -dz) - s.blick)) < .96;
-        da = im && d < 65 && (this.welt.sicht(s.x, auge, s.z, z.x, z.y + 1.25, z.z) || this.welt.sicht(s.x, auge, s.z, z.x, z.y + FIGUR.kopf.y, z.z));
+        da = im && d < this.weitsicht && (this.welt.sicht(s.x, auge, s.z, z.x, z.y + 1.25, z.z) || this.welt.sicht(s.x, auge, s.z, z.x, z.y + FIGUR.kopf.y, z.z));
       }
       if (da) b.kennt.set(z.id, { x: z.x, y: z.y, z: z.z, zeit: this.t, sichtbar: true, getroffen: k?.getroffen ?? -9 });
       else if (k) { k.sichtbar = false; if (!z.lebt || this.t - k.zeit > 8) b.kennt.delete(z.id); }
@@ -237,7 +240,7 @@ export class Bots {
     for (const [id, k] of b.kennt) {
       const z = this.partie.spieler.get(id);
       if (!k.sichtbar || !z?.lebt || z.schutz > 0) continue;
-      let w = Math.hypot(k.x - s.x, k.z - s.z) - (id === b.ziel ? 7 : 0) - (this.t - k.getroffen < 2 ? 8 : 0);
+      let w = Math.hypot(k.x - s.x, k.z - s.z) - (id === b.ziel ? 7 : 0) - (this.t - k.getroffen < 2 ? 8 : 0) - (this.traegt(id) ? 12 : 0);
       for (const [bid, anderer] of this.merk) if (bid !== s.id && anderer.ziel === id && !anderer.tot) w += z.bot ? 3 : 9;
       if (w < wert) { wert = w; best = id; }
     }
@@ -249,8 +252,8 @@ export class Bots {
 
   waffe(s, b, d) {
     const so = s.sonder;
-    if (b.sonder !== so) { b.sonder = so; b.mag[so] = WAFFEN[so].magazin; b.reserve = WAFFEN[so].reserve; }
-    let w = 'gewehr';
+    if (b.sonder !== so) { b.sonder = so; b.mag[so] = WAFFEN[so].magazin; b.reserve = this.partie.modus === 'leiter' ? Infinity : WAFFEN[so].reserve; }
+    let w = this.partie.modus === 'leiter' ? so : 'gewehr';
     const vorrat = b.mag[so] > 0 || b.reserve > 0;
     if (vorrat && ((so === 'schrot' && d < 10) || (so === 'praezision' && d > 13) || (so === 'pistole' && d < 18 && b.mag.gewehr === 0))) w = so;
     if (w !== s.waffe) { s.waffe = w; b.laedt = 0; b.warte = Math.max(b.warte, .45); }
@@ -303,18 +306,57 @@ export class Bots {
     for (let i = 0; i < 4; i++) { const a = n.liste[this.zufall() * n.liste.length | 0], e = Math.hypot(n.x[a] - mx, n.z[a] - mz); if (e < d) { d = e; best = a; } }
     return n.punkt(best);
   }
+  /* Ein begehbarer Punkt im Umkreis r. Liegt das alte Ziel noch darin, bleibt es dabei. */
+  um(b, ort, r) {
+    const a = b.absicht, n = this.netz; if (a && Math.hypot(a.x - ort.x, a.z - ort.z) < r && Math.abs(a.y - (ort.y ?? a.y)) < 2) return a;
+    for (let i = 0; i < 8; i++) { const w = this.zufall() * 6.283, d = Math.sqrt(this.zufall()) * r * .85, k = n.naechster(ort.x + Math.cos(w) * d, ort.y ?? 0, ort.z + Math.sin(w) * d); if (k >= 0 && Math.hypot(n.x[k] - ort.x, n.z[k] - ort.z) < r && Math.abs(n.y[k] - (ort.y ?? n.y[k])) < 2) return n.punkt(k); }
+    return { x: ort.x, y: ort.y ?? 0, z: ort.z };
+  }
+  /* Was der Modus von diesem Bot will → null | {ort, eilig}. eilig = auch unter Feuer weiterlaufen */
+  auftrag(s, b) {
+    const W = this.partie.werk, weit = o => Math.hypot(o.x - s.x, o.z - s.z);
+    switch (this.partie.modus) {
+      case 'royale': {
+        const k = W.schrumpft || W.rest < 9 ? W.naechster : W.kreis, eilig = W.draussen(s, W.kreis, 1.5) || (W.schrumpft && W.draussen(s, k)); if (!W.draussen(s, k, 1)) return null;
+        /* von wenigen Punkten im Kreis der nächste, damit niemand quer hindurch muss */
+        const a = b.absicht; if (a && !W.draussen(a, k, Math.min(1.5, k.r / 2))) return { ort: a, eilig };
+        let ort = null, d = 1e9; for (let i = 0; i < 5; i++) { const o = this.um({}, k, Math.max(1.2, k.r * .8)), e = weit(o); if (e < d) { d = e; ort = o; } } return { ort, eilig };
+      }
+      case 'flagge': {
+        const eigen = W.f[s.team], fremd = W.f[1 - s.team], basis = this.karte.basen[s.team];
+        if (fremd.von === s.id) return { ort: eigen.ort === 'heim' ? basis : this.um(b, basis, 6), eilig: true };
+        if (eigen.ort === 'liegt' && weit(eigen) < 22) return { ort: eigen, eilig: weit(eigen) < 9 };
+        const wache = ![...this.partie.spieler.values()].some(q => q.bot && q.team === s.team && q.id < s.id);   // je Team bleibt ein Bot hinten
+        if (eigen.ort === 'weg' && (wache || weit(eigen) < 20)) return { ort: eigen, eilig: false };
+        if (wache) return { ort: this.um(b, basis, 9), eilig: false };
+        if (fremd.ort === 'weg') return weit(fremd) > 6 ? { ort: this.um(b, fremd, 5), eilig: false } : null;
+        return { ort: fremd, eilig: weit(fremd) < 14 };
+      }
+      case 'stellung': {
+        const o = this.karte.stellungen[W.rest < 7 ? W.naechste : W.nr], drin = W.drin(s, o); return { ort: this.um(b, o, STELLUNG.radius - .8), eilig: !drin && weit(o) < 12 };
+      }
+      case 'kopfgeld': {
+        const t = this.partie.spieler.get(W.von); return t && t !== s && weit(t) > 8 ? { ort: this.um(b, t, 5), eilig: false } : null;
+      }
+      default: return null;
+    }
+  }
+  /* Orte außerhalb der Zone zählen nicht */
+  sicherOrt(o) { const W = this.partie.werk; return this.partie.modus !== 'royale' || !W.draussen(o, W.schrumpft || W.rest < 9 ? W.naechster : W.kreis, 1); }
+
   bummeln(s, b) {
     const a = b.absicht;
     if (a && this.t - a.seit < 14 && Math.hypot(a.x - s.x, a.z - s.z) > 1.3) return;
     const wahl = [], netz = this.netz;
     this.karte.fundorte.forEach((f, i) => {
-      if (this.partie.funde && !this.partie.funde[i]) return;
+      if ((this.partie.funde && !this.partie.funde[i]) || !this.sicherOrt(f)) return;
       const nutzen = f.art === 'schrot' || f.art === 'praezision' ? (s.sonder !== f.art ? 3 : 0) : f.art === 'leben' ? (100 - s.leben) / 12 : f.art === 'panzer' ? (s.panzer < 40 ? 3 : 0) : s.granaten < GRANATE.max ? 1.2 : 0;
       if (nutzen > 0) wahl.push([f, nutzen * 14 / (14 + Math.hypot(f.x - s.x, f.z - s.z))]);
     });
-    /* die Mitte zieht, sonst verliert man sich */
-    wahl.push([this.mitte(), 1.6], [netz.punkt(netz.liste[this.zufall() * netz.liste.length | 0]), .8]);
-    for (const z of this.partie.spieler.values()) if (z.lebt && this.feind(s, z)) wahl.push([{ x: z.x + this.w(-7, 7), y: z.y, z: z.z + this.w(-7, 7) }, .3]);
+    /* Battle Royale: in der Nähe bleiben, die Zone treibt alle zusammen. Sonst zieht die Mitte, sonst verliert man sich. */
+    if (this.partie.modus === 'royale') { const da = wahl.filter(([o]) => this.sicherOrt(o) && Math.hypot(o.x - s.x, o.z - s.z) < 14), o = this.um({}, s, 8); da.push([this.sicherOrt(o) ? o : this.um({}, this.partie.werk.naechster, 2), 2]); wahl.length = 0; wahl.push(...da); }
+    else wahl.push([this.mitte(), 1.6], [netz.punkt(netz.liste[this.zufall() * netz.liste.length | 0]), .8]);
+    if (this.partie.modus !== 'royale') for (const z of this.partie.spieler.values()) if (z.lebt && this.feind(s, z)) wahl.push([{ x: z.x + this.w(-7, 7), y: z.y, z: z.z + this.w(-7, 7) }, .3]);
     let r = this.zufall() * wahl.reduce((n, w) => n + w[1], 0);
     for (const [ort, g] of wahl) if ((r -= g) <= 0) { b.absicht = null; this.gehe(s, b, ort); return; }
   }
@@ -322,7 +364,7 @@ export class Bots {
   heilung(s) {
     let best = null, wert = 40;
     this.karte.fundorte.forEach((f, i) => {
-      if (f.art !== 'leben' || (this.partie.funde && !this.partie.funde[i])) return;
+      if (f.art !== 'leben' || (this.partie.funde && !this.partie.funde[i]) || !this.sicherOrt(f)) return;
       const d = Math.hypot(f.x - s.x, f.z - s.z) + Math.abs(f.y - s.y) * 3;
       if (d < wert) { wert = d; best = f; }
     });
@@ -357,18 +399,19 @@ export class Bots {
   }
 
   denke(s, b, ziel, spur, d) {
-    const heil = s.leben < 55 ? this.heilung(s) : null, schwach = s.leben < 40;
-    if (heil && (schwach || !ziel)) { this.gehe(s, b, heil); b.modus = 'weg'; }
+    const heil = s.leben < 55 ? this.heilung(s) : null, schwach = s.leben < 40, a = this.auftrag(s, b);
+    if (a?.eilig) { this.gehe(s, b, a.ort); b.modus = 'weg'; }
+    else if (heil && (schwach || !ziel)) { this.gehe(s, b, heil); b.modus = 'weg'; }
     else if (schwach && (ziel || spur)) {
       if (b.modus !== 'weg' || !b.absicht) { const o = this.deckung(s, ziel || spur); if (o) { this.gehe(s, b, o); b.modus = 'weg'; } else b.modus = 'kampf'; }
     } else if (ziel) {
       if (d > (s.waffe === 'praezision' ? 55 : 28)) { this.gehe(s, b, ziel); b.modus = 'weg'; } else { b.modus = 'kampf'; b.absicht = null; b.weg = null; }
-    } else if (spur && this.t - spur.zeit < 6 && Math.hypot(spur.x - s.x, spur.z - s.z) > 2.5) { this.gehe(s, b, spur); b.modus = 'jagd'; }
+    } else if (spur && !a && this.t - spur.zeit < (this.partie.modus === 'royale' ? 2 : 6) && Math.hypot(spur.x - s.x, spur.z - s.z) > 2.5) { this.gehe(s, b, spur); b.modus = 'jagd'; }
     else {
       if (b.modus === 'kampf') b.absicht = null;
-      b.modus = 'bummel';
+      b.modus = a ? 'weg' : 'bummel';
       if (spur) for (const [id, e] of b.kennt) if (e === spur) b.kennt.delete(id);
-      this.bummeln(s, b);
+      if (a) this.gehe(s, b, a.ort); else this.bummeln(s, b);
     }
   }
 
@@ -411,7 +454,7 @@ export class Bots {
         const dx = p.x - s.x, dz = p.z - s.z, l = Math.hypot(dx, dz), letzter = b.i === b.weg.length - 1;
         if (l > .05) { mx = dx / l; mz = dz / l; }
         if (!letzter && l < 1) tempo = .8;
-        sprint = !ziel && b.modus !== 'bummel' && (l > 2.5 || !letzter);
+        sprint = (!ziel || (b.modus === 'weg' && this.partie.modus === 'royale')) && b.modus !== 'bummel' && (l > 2.5 || !letzter) && !this.partie.werk.f?.some(f => f.von === s.id);   // mit der Flagge rennt man nicht
         /* vom Weg abgekommen (etwa heruntergefallen): neu planen */
         if (s.amBoden && this.t > b.neuPlan && (p.y - s.y > 1.2 || (l < .4 && s.y - p.y > .9))) { const a = b.absicht; b.weg = null; b.absicht = null; if (a) this.gehe(s, b, a); }
       }

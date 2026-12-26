@@ -1,0 +1,41 @@
+/* Jeder Modus im echten Browser, allein am Handy und zu zweit im Raum.
+     node tests/modi-browser.mjs allein [modus …] | raum      Bilder landen in BILDER oder im Temp-Ordner */
+import { spawn } from 'node:child_process'; import os from 'node:os'; import path from 'node:path'; import assert from 'node:assert/strict';
+import { diene, browser, gesperrt } from '../werkzeug/knipse.mjs'; import { MODI, REGELN } from '../docs/js/konfig.js';
+const [was = 'allein', ...wahl] = process.argv.slice(2), ziel = process.env.BILDER || os.tmpdir(), HANDY = { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }, fehler = [];
+const horch = (p, wer) => { p.on('pageerror', e => fehler.push(`${wer}: ${e.message} ${(e.stack || '').split('\n')[1] || ''}`)); p.on('console', m => { if (m.type() === 'error' || (m.type() === 'warning' && /Ereignis/.test(m.text()))) fehler.push(`${wer}: ${m.text()}`); }); };
+const bereit = p => p.waitForFunction(() => globalThis.FH?.fertig, null, { timeout: 40000 }), stumm = p => p.evaluate(() => { FH.zeichne = FH.buehne.bild.bind(FH.buehne); FH.buehne.guete('niedrig'); FH.buehne.bild = () => {}; });
+const foto = async (p, n) => { await p.evaluate(() => { FH.buehne.bild = FH.zeichne; }); await p.waitForTimeout(500); await p.screenshot({ path: path.join(ziel, n) }); await p.evaluate(() => { FH.buehne.bild = () => {}; }); };
+/* Zeitraffer: sek Spielzeit ohne Zeichnen, die eigene Figur bleibt stehen */
+const raffe = (p, sek) => p.evaluate(sek => { const s = FH.spiel; for (let i = 0; i < sek * 30 && !s.fertig; i++) { s.zeit += 1 / 30; s.rechne(1 / 30); s._fremde(1 / 30); s._zuschauen({}); s._kamera(1 / 30, {}); s.auftrag.bild(1 / 30); if (i % 15 === 0) s._anzeige(.5, { art: 'touch' }); } }, sek);
+async function allein(b, port, modi) {
+  const p = await (await b.newContext(HANDY)).newPage(); horch(p, modi.join()); await p.goto(`http://localhost:${port}/docs/`); await bereit(p); await stumm(p);
+  for (const m of modi) {
+    await p.evaluate(m => { const s = FH.spiel; s.gastgeber({ name: 'Probe', modus: m, stufe: 'normal', anzahl: 8, minuten: m === 'royale' ? 3 : 6 }); FH.menue.zeige('aus'); s.steuerung.an(); }, m); await p.waitForFunction(() => FH.spiel.lebt && FH.spiel.stand, null, { timeout: 15000 }); await p.waitForTimeout(600); await foto(p, `modus-${m}-1.png`);
+    if (m === 'flagge') { await p.evaluate(() => { const s = FH.spiel, t = s.partie.spieler.get(s.ich).team, b = FH.karte.basen[1 - t]; Object.assign(s.f, { x: b.x, y: b.y, z: b.z }); Object.assign(s.partie.spieler.get(s.ich), { x: b.x, y: b.y, z: b.z }); }); await p.waitForFunction(() => FH.spiel.auftrag.traegt, null, { timeout: 4000 }); await foto(p, 'modus-flagge-2.png'); }
+    if (m === 'kopfgeld') { await p.evaluate(() => { const s = FH.spiel, P = s.partie, b = [...P.spieler.values()].find(q => q.bot); P.werk.tot([...P.spieler.values()].at(-1), b); }); await p.waitForTimeout(500); await foto(p, 'modus-kopfgeld-2.png'); }
+    if (m === 'leiter') { const w = await p.evaluate(async () => { const s = FH.spiel, P = s.partie, ich = P.spieler.get(s.ich); ich.punkte = 2; P.werk.tot([...P.spieler.values()].find(q => q.bot), ich); await new Promise(r => setTimeout(r, 400)); return [s.inHand.art, s.inHand.res === Infinity, s.lebt]; }); if (w[2]) assert.deepEqual(w.slice(0, 2), ['schrot', true]); }
+    if (m === 'royale') {
+      await p.evaluate(() => { const s = FH.spiel; s.partie._umwelt(s.partie.spieler.get(s.ich), 999, 'zone'); }); await p.waitForFunction(() => !FH.spiel.lebt, null, { timeout: 4000 }); await p.waitForTimeout(300); await foto(p, 'modus-royale-tot.png'); await p.evaluate(() => { FH.spiel.partie.werk.nurBots = -200; }); await raffe(p, 4); await p.waitForTimeout(200);
+      const a = await p.evaluate(() => FH.spiel.zuschau?.id); assert.ok(a >= 0, 'schaut zu'); await p.touchscreen.tap(420, 150); await p.waitForTimeout(400); const c = await p.evaluate(() => FH.spiel.zuschau?.id); assert.notEqual(c, a, 'Tippen wechselt'); await foto(p, 'modus-royale-zuschauen.png');
+    }
+    await raffe(p, 25); await p.waitForTimeout(150); await foto(p, `modus-${m}-3.png`); if (m === 'royale') await raffe(p, 200);
+    const r = await p.evaluate(() => { const s = FH.spiel; return { lebt: s.lebt, team: s.stand.team, ziel: s.stand.ziel, fertig: s.fertig?.sieger, rang: s.rangliste().map(p => [p.name, p.punkte, p.platz]) }; }); console.log(m, JSON.stringify(r).slice(0, 420)); assert.equal(r.ziel.art, m); if (m === 'royale') { assert.ok(r.fertig >= 0, 'Runde endet'); await p.waitForTimeout(200); await foto(p, 'modus-royale-ende.png'); }
+  }
+}
+async function raum(b) {
+  const port = 18000 + (Math.random() * 1000 | 0), srv = spawn(process.execPath, ['server/local.mjs'], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, PORT: port }, stdio: 'ignore' });
+  try {
+    await new Promise(r => setTimeout(r, 700)); const u = `http://localhost:${port}/`, H = await (await b.newContext(HANDY)).newPage(), G = await (await b.newContext(HANDY)).newPage(); horch(H, 'Gastgeber'); horch(G, 'Gast'); await Promise.all([H.goto(u), G.goto(u)]); await Promise.all([bereit(H), bereit(G)]); await Promise.all([stumm(H), stumm(G)]);
+    await H.evaluate(() => FH.probe.eroeffne({ modus: 'flagge', stufe: 'leicht', anzahl: 6, minuten: 5, welt: 'hafen' })); const c = await H.evaluate(() => FH.probe.code()); await G.evaluate(c => { FH.probe.tritt(c); }, c); await H.waitForFunction(() => FH.probe.gaeste() === 1, null, { timeout: 15000 }); await H.evaluate(() => FH.probe.starte()); await G.waitForFunction(() => FH.spiel.laeuft && FH.spiel.lebt, null, { timeout: 15000 });
+    /* Der Gast holt die Flagge: beide sehen dasselbe */
+    await G.evaluate(() => { const s = FH.spiel, t = s.leute.get(s.ich).team, b = FH.karte.basen[1 - t]; s.probeOrt = b; }); const o = await G.evaluate(() => [FH.spiel.ich, FH.spiel.probeOrt]); await H.evaluate(([id, b]) => { const q = FH.spiel.partie.spieler.get(id); Object.assign(q, b); FH.spiel.partie.intern[id].lageZeit = FH.spiel.partie.t; }, o); await G.evaluate(() => Object.assign(FH.spiel.f, FH.spiel.probeOrt)); await G.waitForFunction(() => FH.spiel.auftrag.traegt, null, { timeout: 6000 }); await foto(G, 'raum-flagge-gast.png');
+    /* Zurück in den Raum, anderer Modus, gleicher Code */
+    await H.evaluate(() => FH.probe.zumRaum()); await G.waitForFunction(() => !FH.spiel.laeuft && FH.menue.seite === 'raum', null, { timeout: 6000 }); await H.evaluate(() => FH.probe.raumWahl({ modus: 'royale', anzahl: 4, minuten: 3 })); await G.waitForTimeout(300); await Promise.all([foto(H, 'raum-warten-gastgeber.png'), foto(G, 'raum-warten-gast.png')]); assert.equal(await H.evaluate(() => FH.probe.code()), c); assert.equal(await H.evaluate(() => FH.probe.gaeste()), 1);
+    await H.evaluate(() => FH.probe.starte()); await G.waitForFunction(() => FH.spiel.laeuft && FH.spiel.modus === 'royale' && FH.spiel.lebt, null, { timeout: 15000 });
+    /* Der Gast fällt aus und schaut zu, dann beginnt die nächste Runde für beide */
+    await H.evaluate(id => { const P = FH.spiel.partie; P._umwelt(P.spieler.get(id), 999, 'zone'); }, await G.evaluate(() => FH.spiel.ich)); await G.waitForFunction(() => FH.spiel.zuschau, null, { timeout: 12000 }); await foto(G, 'raum-royale-zuschauen.png'); assert.equal(await G.evaluate(() => FH.spiel.lebt), false);
+    await H.evaluate(() => { const P = FH.spiel.partie; for (const q of P.spieler.values()) if (q.id !== FH.spiel.ich && q.lebt) P._umwelt(q, 999, 'zone'); }); await G.waitForFunction(() => FH.spiel.fertig, null, { timeout: 5000 }); assert.equal(await G.evaluate(() => FH.spiel.fertig.sieger), await H.evaluate(() => FH.spiel.ich)); await foto(G, 'raum-royale-ende.png'); await H.evaluate(() => { FH.spiel.partie.rest = .2; }); await G.waitForFunction(() => FH.spiel.lebt && !FH.spiel.zuschau && !FH.spiel.fertig, null, { timeout: 6000 });
+  } finally { srv.kill(); }
+}
+await gesperrt(async () => { const s = await diene(), b = await browser(); try { if (was === 'raum') await raum(b); else await allein(b, s.port, wahl.length ? wahl : MODI.filter(m => !['jeder', 'teams'].includes(m) && REGELN[m])); assert.deepEqual(fehler, []); console.log('ok'); } catch (e) { console.log(fehler.slice(0, 12).join('\n')); throw e; } finally { await b.close(); s.zu(); } });
