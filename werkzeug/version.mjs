@@ -21,7 +21,9 @@ const DREI = 'js/extern/three.min.js', liste = [...module].filter(f => f !== 'js
 const karte = '<script type="importmap">\n' + JSON.stringify({ imports: { three: name(DREI), ...Object.fromEntries(liste.map(f => ['./' + f, name(f)])) } }, null, 1) + '\n</script>';
 /* Vorab laden spart die Wartekette main → spiel → buehne → … Muss nach der importmap stehen. */
 const vorab = [DREI, ...liste].map(f => `<link rel="modulepreload" href="${f}?v=${kuerzel(f)}">`).join('\n');
-const neu = alt.replace(/<!-- importmap:anfang -->[\s\S]*?<!-- importmap:ende -->/, () => `<!-- importmap:anfang -->\n${karte}\n${vorab}\n<!-- importmap:ende -->`)
+/* Modelle, Bilder und Karte: ein gemeinsames Kürzel, buehne.js und main.js hängen es an die Adressen */
+const dinge = ['modelle', 'welt'].flatMap(o => fs.readdirSync(path.join(docs, o), { recursive: true }).map(f => path.posix.join(o, f))).filter(f => fs.statSync(path.join(docs, f)).isFile()).sort(), fassung = crypto.createHash('sha256').update(dinge.map(kuerzel).join()).digest('hex').slice(0, 8);
+const neu = alt.replace(/<meta name="fassung"[^>]*>/, `<meta name="fassung" content="${fassung}">`).replace(/<!-- importmap:anfang -->[\s\S]*?<!-- importmap:ende -->/, () => `<!-- importmap:anfang -->\n${karte}\n${vorab}\n<!-- importmap:ende -->`)
   .replace(/(<script type="module" src="|<link rel="stylesheet" href=")((?:js|css)\/[\w./-]+?)(?:\?v=\w+)?"/g, (_, a, f) => `${a}${f}?v=${kuerzel(f)}"`);
 if (process.argv.includes('--pruefen')) { if (neu !== alt) { console.error('Versionskürzel veraltet: node werkzeug/version.mjs ausführen'); process.exit(1); } console.log(`ok  Versionskürzel (${liste.length + 1} Module)`); }
 else { fs.writeFileSync(seite, neu); console.log(neu === alt ? 'unverändert' : `neu gesetzt (${liste.length + 1} Module)`); }

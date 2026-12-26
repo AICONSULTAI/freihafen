@@ -75,7 +75,7 @@ function rundflug(dt) { blick.z += dt; const t = blick.z * .05, k = buehne.kamer
 
 async function los() {
   menue.laden(0, 'Der Hafen wird aufgebaut …');
-  const karte = await (await fetch(new URL('../welt/karte.json', import.meta.url))).json(), welt = new Welt(karte); buehne = new Buehne($('#leinwand'), einst);
+  const karte = await (await fetch(new URL('../welt/karte.json?v=' + ($('meta[name=fassung]')?.content || ''), import.meta.url))).json(), welt = new Welt(karte); buehne = new Buehne($('#leinwand'), einst);
   await buehne.lade(karte, a => menue.laden(a * .8, 'Der Hafen wird aufgebaut …'));
   const waffen = new WaffenAnsicht(buehne.kamera), figuren = new Figuren(buehne.szene), effekte = new Effekte(buehne.szene, buehne.kamera);
   await waffen.lade(buehne.hol); menue.laden(.9, 'Roboter werden geölt …'); await figuren.lade(buehne.hol, a => waffen.modell(a)); buehne.funde(karte.fundorte, a => waffen.modell(a));

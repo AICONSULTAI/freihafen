@@ -15,7 +15,7 @@ export const WAFFEN = {
 export const GRANATE = { zuender: 2.2, radius: 6, schaden: 120, wurf: 15, hoch: 3.6, max: 2, start: 1 };
 export const LEBEN = { max: 100, panzer: 50, heilAb: 5, heilTempo: 18, wiederkehr: 3, schutz: 2 };
 export const REGELN = { jeder: { name: 'Jeder gegen jeden', ziel: 25 }, teams: { name: 'Zwei Teams', ziel: 50 }, minuten: 6, pause: 12 };
-export const STUFEN = { leicht: { name: 'Landratte', reaktion: .75, fehler: .085, tempo: 3.2, schaden: .6 }, normal: { name: 'Matrose', reaktion: .45, fehler: .05, tempo: 5, schaden: .8 }, schwer: { name: 'Kapitän', reaktion: .24, fehler: .026, tempo: 8, schaden: 1 } };
+export const STUFEN = { leicht: { name: 'Landratte', reaktion: .75, fehler: .085, tempo: 3.2, schaden: .6 }, normal: { name: 'Matrose', reaktion: .45, fehler: .05, tempo: 5, schaden: .8 }, schwer: { name: 'Kapitän', reaktion: .28, fehler: .031, tempo: 7.5, schaden: .95 } };
 /* Lackierung je Platz, Teams nehmen TEAMFARBEN */
 export const FARBEN = ['#ff7a1a', '#19b5c9', '#f2c230', '#e23b4e', '#7ed14b', '#b07cff', '#f4f1ea', '#ff86c0'];
 export const TEAMFARBEN = ['#2b9dff', '#ff4b33'], TEAMNAMEN = ['Backbord', 'Steuerbord'];
