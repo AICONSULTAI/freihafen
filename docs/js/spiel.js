@@ -23,9 +23,9 @@ export class Spiel {
 
   /* ---------- Anfang und Schluss ---------- */
   /* gaeste: Map(Leitungs-id → {name}) aus dem Wartezimmer */
-  gastgeber({ name, leitung = null, gaeste = new Map(), ...o }) {
+  gastgeber({ name, leitung = null, gaeste = new Map(), welt: _, ...o }) {   // o.welt ist nur die Kennung, geladen hat sie schon main.js
     this._anfang(o.modus, leitung);
-    this.partie = new Partie({ karte: this.karte, welt: this.welt, ...o }); this.bots = new Bots({ karte: this.karte, welt: this.welt, partie: this.partie });
+    this.partie = new Partie({ ...o, karte: this.karte, welt: this.welt }); this.bots = new Bots({ karte: this.karte, welt: this.welt, partie: this.partie });
     this.ich = this.partie.beitritt(name); this.gaeste = new Map();
     if (leitung) { leitung.beiPaket = (von, p) => this._vomGast(von, p); leitung.beiWeg = von => this._gastWeg(von); leitung.beiDa = () => {}; for (const [von, g] of gaeste) this._gastDa(von, g.name); }
     this._raum();
