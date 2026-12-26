@@ -228,7 +228,7 @@ def rohr(stoff, a, b, r, n=8, farbe=None, r2=None, deckel=False, dichte=None):
 def balken(stoff, a, b, d, farbe=None, h=None, enden=False):
     """Vierkant zwischen zwei Punkten, d breit, h hoch."""
     a, b = v3(*a), v3(*b); r = b - a; l = np.linalg.norm(r); r /= l; q = np.cross(v3(0, 1, 0), r) if abs(r[1]) < .99 else v3(1, 0, 0); q /= np.linalg.norm(q); o = np.cross(r, q); h = h or d; q = q * d / 2; o = o * h / 2
-    for u, v in ((q, o), (-o, q), (-q, -o), (o, -q)): platte(stoff, a + v - u, u * 2, b - a, farbe)
+    for u, v in ((q, o), (-o, q), (-q, -o), (o, -q)): platte(stoff, a + v + u, u * -2, b - a, farbe)      # Seiten nach außen
     if enden: platte(stoff, b - q - o, 2 * q, 2 * o, farbe); platte(stoff, a + q - o, -2 * q, 2 * o, farbe)
 WELLE = np.array([[0, 0], [.27, 0], [.5, 1], [.77, 1]])
 def welle(stoff, O, U, V, n, tiefe, uvf, farbe=None, h=10., ins=None, von=0, bis=None, unten=0., oben=1., vor=0., licht=3):
