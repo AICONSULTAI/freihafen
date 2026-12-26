@@ -184,7 +184,7 @@ export class Bots {
       startNr: s.startNr, kennt: new Map(), ziel: null, reakt: 0, halten: 0, fehler: [0, 0], wunsch: [0, 0], wackel: 0,
       mag: {}, reserve: 0, sonder: null, laedt: 0, warte: 0, salve: 0, stoss: 0,
       weg: null, i: 0, absicht: null, neuPlan: 0, wartet: false, modus: 'bummel', seit: this.zufall() < .5 ? -1 : 1, wechsel: 0,
-      anker: { t: 0, x: s.x, z: s.z }, schauen: this.w(0, .2), denken: this.w(0, .3), pruef: { t: 0, will: 0, x: s.x, z: s.z }, ausweich: 0, ausBlick: 0, granate: this.w(3, 8),
+      lagen: [], takt: 0, loesen: 0, schauen: this.w(0, .2), denken: this.w(0, .3), pruef: { t: 0, will: 0, x: s.x, z: s.z }, ausweich: 0, ausBlick: 0, granate: this.w(3, 8),
     };
   }
 
@@ -338,6 +338,18 @@ export class Bots {
     return s.y - y < 1 && this.netz.passt(x, y, z);
   }
 
+  /* ein Ziel ein paar Meter weiter; bis dahin zählt nur der Weg, nicht das Ausweichen im Kampf */
+  loese(s, b) {
+    const n = this.netz;
+    for (let i = 0; i < 20; i++) {
+      const a = n.liste[this.zufall() * n.liste.length | 0], d = Math.hypot(n.x[a] - s.x, n.z[a] - s.z);
+      if (d < 3 || d > 9 || Math.abs(n.y[a] - s.y) > 1.5) { if (i < 19) continue; }
+      b.absicht = null; b.weg = null; this.gehe(s, b, n.punkt(a));
+      b.modus = 'weg'; b.loesen = 1.6; b.ausweich = 0; b.pruef.will = 0;
+      return;
+    }
+  }
+
   denke(s, b, ziel, spur, d) {
     const heil = s.leben < 55 ? this.heilung(s) : null, schwach = s.leben < 40;
     if (heil && (schwach || !ziel)) { this.gehe(s, b, heil); b.modus = 'weg'; }
@@ -367,7 +379,8 @@ export class Bots {
     let spur = null;   // letzte bekannte Lage eines Gegners, den man gerade nicht sieht
     for (const e of b.kennt.values()) if (!e.sichtbar && (!spur || e.zeit > spur.zeit)) spur = e;
 
-    if ((b.denken -= dt) <= 0) { b.denken = .3; this.denke(s, b, ziel, spur, d); }
+    b.loesen -= dt;
+    if ((b.denken -= dt) <= 0 && b.loesen <= 0) { b.denken = .3; this.denke(s, b, ziel, spur, d); }
 
     /* Laufrichtung in Weltkoordinaten */
     let mx = 0, mz = 0, springen = false, sprint = false, tempo = 1;
@@ -449,24 +462,26 @@ export class Bots {
       if (gd > 7 && gd < 19 && this.zufall() < (leicht ? .25 : .6) && this.welt.sicht(s.x, s.y + FIGUR.auge, s.z, s.x + gx * .3, s.y + 2.6, s.z + gz * .3)) this.wirf(s, b, spur);
     }
 
+    /* Pendeln an Kisten und Kanten (auch springend): nach gut einer Sekunde übers Wegenetz woandershin */
+    const lagen = b.lagen;   // Lagen der letzten zwei Sekunden, alle 0,2 s
+    if ((b.takt += dt) >= .2) {
+      b.takt -= .2;
+      lagen.push(s.x, s.z);
+      if (lagen.length > 20) lagen.splice(0, 2);
+      let weit = 0;
+      for (let i = 0; i < lagen.length; i += 2) weit = Math.max(weit, Math.hypot(s.x - lagen[i], s.z - lagen[i + 1]));
+      if (lagen.length === 20 && weit < 1.5) { lagen.length = 0; this.loese(s, b); springen = false; }
+    }
+
     /* Festhängen: Wunsch ohne Weg */
     const pr = b.pruef;
-    if (mx || mz) pr.will += dt;
+    if ((mx || mz) && b.loesen <= 0) pr.will += dt;
     if ((pr.t += dt) >= .8) {
       if (pr.will > .6 && Math.hypot(s.x - pr.x, s.z - pr.z) < .6) {
         b.ausweich = this.w(.25, .6); b.ausBlick = this.w(-Math.PI, Math.PI); springen = true;
         b.seit = -b.seit; b.weg = null; b.absicht = null; b.denken = b.ausweich;
       }
       pr.t = 0; pr.will = 0; pr.x = s.x; pr.z = s.z;
-    }
-
-    /* auch wer in einer Ecke pendelt oder nur steht, zieht nach ein paar Sekunden woandershin */
-    const an = b.anker;
-    if (Math.hypot(s.x - an.x, s.z - an.z) > 1.2) { an.t = 0; an.x = s.x; an.z = s.z; }
-    else if ((an.t += dt) > 2.5) {
-      const n = this.netz, a = n.naechster(s.x + this.w(-7, 7), s.y, s.z + this.w(-7, 7));
-      an.t = 0;
-      if (a >= 0) { b.absicht = null; this.gehe(s, b, n.punkt(a)); b.modus = 'weg'; b.denken = 1.5; }
     }
 
     const fx = -Math.sin(s.blick), fz = -Math.cos(s.blick), l = Math.max(1, Math.hypot(mx, mz)) / tempo;
