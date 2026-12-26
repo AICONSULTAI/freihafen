@@ -7,7 +7,7 @@ import { Welt } from './physik.js';
 import { Himmel, baueMoewen, lichtSetzen, LICHT } from './himmel.js';
 import { Wasser } from './wasser.js';
 import { festerStoff, gemeinsam, grundKarte } from './weltstoff.js';
-import { baueBahnen, baueStaub, baueWetter } from './luft.js';
+import { baueBahnen, baueSchein, baueStaub, baueWetter } from './luft.js';
 import { ersatzWelt, LACK } from './ersatzwelt.js';
 import { Funde } from './funde.js';
 import { weltOrt } from './welten.js';
@@ -41,22 +41,22 @@ export class Buehne {
     const lader = new T.TextureLoader(), teil = { himmel: 0, welt: 0, licht: 0 }, melde = () => fortschritt(Math.min(1, teil.himmel * .1 + teil.welt * .7 + teil.licht * .15)), da = n => { teil[n] = 1; melde(); };
     const bild = async n => { const u = n.startsWith('ersatz/') ? new URL(n, ORT).href : weltOrt(eintrag, n); try { return await lader.loadAsync(u); } catch { if ((await fetch(u)).status === 404) return null; throw new Error(n + ' lädt nicht'); } };
     const gebacken = async () => {
-      const a = await fetch(weltOrt(eintrag, 'licht.json')); if (a.status === 404) return null; if (!a.ok) throw new Error('licht.json ' + a.status); const werte = await a.json();
-      const [glb, licht] = await Promise.all([this.hol.loadAsync(weltOrt(eintrag, eintrag.glb), x => { if (x.total) { teil.welt = x.loaded / x.total; melde(); } }).catch(f => { if (f?.response?.status === 404) return null; throw f; }), bild('licht.webp').then(t => { da('licht'); return t; })]);
-      if (glb && licht) return { glb, licht, werte }; licht?.dispose(); return null;
+      const a = await fetch(weltOrt(eintrag, 'licht.json')); if (!a.ok && a.status !== 404) throw new Error('licht.json ' + a.status); const werte = a.ok ? await a.json() : null;
+      const [glb, licht] = await Promise.all([this.hol.loadAsync(weltOrt(eintrag, eintrag.glb), x => { if (x.total) { teil.welt = x.loaded / x.total; melde(); } }).catch(f => { if (f?.response?.status === 404) return null; throw f; }), werte && bild('licht.webp').then(t => { da('licht'); return t; })]);
+      if (glb) return { glb, licht, werte: licht ? werte : {} }; licht?.dispose(); return null;   // ohne Lichtkarte: Himmel und echte Schatten
     };
     const [foto, welt] = await Promise.all([bild('himmel.webp').then(t => { da('himmel'); return t || leererHimmel(); }), gebacken()]), klotz = welt ? null : (console.warn('Gebackene Welt fehlt, baue Klötze:', eintrag.id), await ersatzWelt(karte, bild));
     this.tausch = true; try {   // ab hier ohne Warten bis zum Übersetzen der Shader, solange steht das Bild
       this._raeume(); this.karte = karte; const S = this.szene, z = this.zeichner; this.sonne.set(...karte.sonne).normalize(); lichtSetzen(karte.stimmung, this.sonne); const g = karte.grenzen; LICHT.nr = this.weltNr = (this.weltNr || 0) + 1;
-      LICHT.spiegel ??= { ort: [(g.x[0] + g.x[1]) / 2, 2.2, (g.z[0] + g.z[1]) / 2], kasten: [...g.x, ...g.z] }; LICHT.offenBei = karte.wasser?.vorn; z.toneMappingExposure = LICHT.belichtung;
+      LICHT.spiegel ??= { ort: [(g.x[0] + g.x[1]) / 2, 2.2, (g.z[0] + g.z[1]) / 2], kasten: [...g.x, ...g.z] }; LICHT.offenBei = karte.wasser?.vorn; this.auge = 0;
       this.himmel = new Himmel(foto, this.sonne); this.wasser = karte.wasser ? new Wasser(foto, this.sonne, karte.wasser.vorn, welt?.werte.wasser ?? karte.wasser.hoehe) : null; this.moewen = LICHT.voegel ? baueMoewen() : null;
-      const l = this.licht, h = Math.max(...LICHT.sonne, 1e-4), s = l.shadow, k = s.camera, hoch = Math.round((WEITE * Math.max(0, this.sonne.y) + 2.57) * 10) / 10 + (klotz ? 6 : 0); l.color.setRGB(...LICHT.sonne.map(x => x / h)); l.intensity = h; l.castShadow = LICHT.teilen;
-      const n = klotz ? 2048 : 1024; if (s.mapSize.x !== n) { s.map?.dispose(); s.map = null; s.mapSize.set(n, n); } k.left = -WEITE; k.right = WEITE; k.top = hoch; k.bottom = -hoch; k.near = 1; k.far = 130; k.updateProjectionMatrix(); s.radius = klotz ? 1.6 : 2.2; s.bias = -.0012; s.normalBias = .02;
+      const l = this.licht, h = Math.max(...LICHT.sonne, 1e-4), s = l.shadow, k = s.camera, ohne = !welt?.licht, hoch = Math.round((WEITE * Math.max(0, this.sonne.y) + 2.57) * 10) / 10 + (ohne ? 6 : 0); l.color.setRGB(...LICHT.sonne.map(x => x / h)); l.intensity = h; l.castShadow = LICHT.teilen;
+      const n = ohne ? 2048 : 1024; if (s.mapSize.x !== n) { s.map?.dispose(); s.map = null; s.mapSize.set(n, n); } k.left = -WEITE; k.right = WEITE; k.top = hoch; k.bottom = -hoch; k.near = 1; k.far = 130; k.updateProjectionMatrix(); s.radius = ohne ? 1.6 : 2.2; s.bias = -.0012; s.normalBias = .02;
       const vorhanden = LICHT.lampen.length > 0; this.lampenPlatz = this.lampen.map(() => ({ wer: null, an: 0 })); for (const p of [...this.lampen, ...this.lampenVorn]) { p.visible = vorhanden; p.intensity = 0; }
-      gemeinsam.uGrund.value = LICHT.nass ? grundKarte(karte, FARBEN) : null; this.klotz = !!klotz; if (welt) this.fest = this._gebacken(welt); else { this.fest = klotz; this._klotz(); }
+      gemeinsam.uGrund.value = LICHT.nass ? grundKarte(karte, FARBEN) : null; this.klotz = ohne; if (welt) this.fest = this._gebacken(welt); else { this.fest = klotz; this._klotz(); }
       this.fest.updateMatrixWorld(true); this.fest.traverse(o => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
-      this.bahnen = baueBahnen(this.sonne, karte); this.wetter = baueWetter(karte); this.staub = !this.wetter || this.bahnen ? baueStaub(this.bahnen?.formen, karte) : null; this.blende = LICHT.scheibe && this.sonne.y > 0 ? new Blende(z, this.sonne) : null;
-      for (const o of [this.himmel.netz, this.wasser?.netz, this.moewen, this.fest, this.bahnen, this.staub, this.wetter, this.blende?.gruppe]) if (o) S.add(o);
+      this.bahnen = baueBahnen(this.sonne, karte); this.wetter = baueWetter(karte); this.schein = baueSchein(); this.staub = !this.wetter || this.bahnen ? baueStaub(this.bahnen?.formen, karte) : null; this.blende = LICHT.scheibe && this.sonne.y > 0 ? new Blende(z, this.sonne) : null;
+      for (const o of [this.himmel.netz, this.wasser?.netz, this.moewen, this.fest, this.bahnen, this.staub, this.wetter, this.schein, this.blende?.gruppe]) if (o) S.add(o);
       this._stufeSetzen(); this._umgebung(); teil.himmel = teil.welt = teil.licht = 1.05; melde(); await z.compileAsync(S, this.kamera); if (this.vorn) await z.compileAsync(this.vorn.szene, this.vorn.kamera); fortschritt(1); this.mess.ab = performance.now() + 3500;
     } finally { this.tausch = false; }
   }
@@ -64,20 +64,21 @@ export class Buehne {
   _raeume() {
     const S = this.szene, bilder = new Set(), weg = o => o?.traverse(n => { n.geometry?.dispose(); for (const m of n.material ? [n.material].flat() : []) { for (const t of Object.values(m)) if (t?.isTexture && t !== S.environment) bilder.add(t); m.dispose(); } });
     this.fundStuecke?.weg(); this.fundStuecke = null; if (this.fest) { weg(this.fest); S.remove(this.fest); } for (const t of bilder) { t.dispose(); t.source?.data?.close?.(); }
-    for (const o of [this.bahnen, this.staub, this.wetter, this.moewen, this.blende?.gruppe]) if (o) { weg(o); S.remove(o); } this.wetter?.dach.dispose(); this.blende?.weg(); gemeinsam.uGrund.value?.dispose();
+    for (const o of [this.bahnen, this.staub, this.wetter, this.schein, this.moewen, this.blende?.gruppe]) if (o) { weg(o); S.remove(o); } this.wetter?.dach.dispose(); this.blende?.weg(); gemeinsam.uGrund.value?.dispose();
     for (const o of [this.wasser, this.himmel]) if (o) { S.remove(o.netz); o.weg(); } this.fest = this.himmel = null; this.zeichner.renderLists.dispose();
   }
   _gebacken({ glb, licht, werte }) {
+    this.werte = werte; if (!licht) { console.warn('Lichtkarte fehlt noch'); this.fest = glb.scene; this._klotz(); return this.fest; }
     licht.flipY = false; licht.colorSpace = T.SRGBColorSpace; licht.channel = 1; licht.anisotropy = 2;
     const { staerke: ss, farbe } = werte.sonne, hi = werte.himmel || {}, k = (LICHT.teilen ? Math.max(...LICHT.sonne) / (ss * Math.max(...farbe)) : 1) * LICHT.lichtfaktor, warm = farbe[0] > farbe[2] * 1.15; let trennung = [1, 0, -.95];
     if (!warm && hi.farbe) { const H = hi.farbe, t = farbe.reduce((a, x, i) => a + x * H[i], 0) / H.reduce((a, x) => a + x * x, 1e-6); trennung = farbe.map((x, i) => x - H[i] * t); if (LICHT.teilen && Math.hypot(...trennung) < .12) console.warn('Sonne und Himmel haben fast dieselbe Farbe, die Lichtkarte lässt sich nicht teilen. Besser stimmung.teilen: false'); }
-    const o = { karte: licht, staerke: werte.skala * k, voll: farbe.map(x => x * ss * k), trennung, offen: (hi.offen ? hi.offen * 1.732 : 2.2 * (hi.staerke ?? 1)) * k }, max = this.zeichner.capabilities.getMaxAnisotropy(), stoffe = new Set(), g = glb.scene; this.werte = werte;
+    const o = { karte: licht, staerke: werte.skala * k, voll: farbe.map(x => x * ss * k), trennung, offen: (hi.offen ? hi.offen * 1.732 : 2.2 * (hi.staerke ?? 1)) * k }, max = this.zeichner.capabilities.getMaxAnisotropy(), stoffe = new Set(), g = glb.scene;
     g.traverse(n => { if (!n.isMesh) return; const m = n.material, name = m.name || ''; const fern = /_fern$/.test(name), glas = /_glas$/.test(name), glut = /_leuchtet$/.test(name); n.receiveShadow = !fern && !glas; n.castShadow = false; if (fern) n.renderOrder = 30;
       if (stoffe.has(m)) return; stoffe.add(m); const fein = Math.min(max, { hoch: 8, mittel: 4, niedrig: 2 }[this.stufe]); for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = fein; if (m.roughnessMap) m.roughnessMap.anisotropy = 2;
       if (glas) { m.transparent = true; m.depthWrite = false; } if (!fern && !glas && !glut && n.geometry.attributes.uv1) festerStoff(m, o); });
     return g;
   }
-  _klotz() { this.fest.traverse(n => { if (!n.isMesh) return; const m = n.material; n.receiveShadow = n.name !== 'fern'; n.castShadow = !['fern', 'glas', 'boden'].includes(n.name); if (m.name.endsWith('_fern')) n.renderOrder = 30; if (!m.name.endsWith('_fern') && !m.name.endsWith('_glas')) festerStoff(m, {}); }); }
+  _klotz() { this.fest.traverse(n => { if (!n.isMesh) return; const m = n.material; n.receiveShadow = !/_fern$/.test(m.name); n.castShadow = !/^boden|_(fern|glas|leuchtet)$/.test(m.name); if (/_glas$/.test(m.name)) { m.transparent = true; m.depthWrite = false; } if (m.name.endsWith('_fern')) n.renderOrder = 30; if (!m.name.endsWith('_fern') && !m.name.endsWith('_glas') && !m.name.endsWith('_leuchtet')) festerStoff(m, {}); }); }
 
   /* Einmal aus der Mitte aufgenommen: Würfelkarte für Spiegelungen der festen Welt, daraus PMREM für Figuren und Waffe */
   _umgebung() {
@@ -101,6 +102,13 @@ export class Buehne {
       for (const [n, o] of [[this.lampen[i], null], [this.lampenVorn[i], k]]) if (p.wer) { n.position.set(...p.wer.ort); if (o) n.position.sub(o); n.color.setRGB(...p.wer.farbe); n.intensity = p.wer.staerke * p.an; n.distance = p.wer.weite || 10; } });
   }
 
+  /* Auge: aus einem Raum gegen die Sonne geschaut, wird dunkler belichtet, sonst frisst das Tor alles davor auf. Draußen bleibt es bei 1. */
+  _auge(dt, k) {
+    const p = k.position, m = k.matrixWorld.elements, s = this.sonne, w = Math.hypot(m[8], m[10]) * Math.hypot(s.x, s.z) || 1; let drin = 0;
+    if (LICHT.scheibe && s.y > 0) for (const [x0, y0, z0, x1, y1, z1] of LICHT.innen) drin = Math.max(drin, klemme(Math.min(p.x - x0, x1 - p.x, p.z - z0, z1 - p.z) / 1.2, 0, 1) * (p.y > y0 && p.y < y1 ? 1 : 0));
+    const ziel = 1 - .42 * drin * klemme((-(m[8] * s.x + m[10] * s.z) / w - .1) / .6, 0, 1); this.auge = this.auge ? mische(ziel, this.auge, Math.exp(-dt * 4)) : ziel; this.zeichner.toneMappingExposure = LICHT.belichtung * this.auge;
+  }
+
   /* ---- Bild ---- */
   bild(dt, vorn) {
     if (this.weg || !this.himmel || this.tausch) return; const z = this.zeichner, k = this.kamera; this.zeit += dt; this._messen(); z.info.reset();
@@ -110,7 +118,7 @@ export class Buehne {
     q.copy(k.quaternion); if (this.ruck > .002) { const t = this.zeit * 31, r = this.ruck * this.ruck * .045 + this.ruck * .006; k.quaternion.multiply(q2.setFromEuler(e.set((Math.sin(t) + Math.sin(t * 1.7 + 2) * .6) * r, (Math.sin(t * 1.21 + 1) + Math.sin(t * 2.1) * .5) * r * .8, Math.sin(t * .93 + 4) * r * .9))); this.ruck *= Math.exp(-dt * 7.5); }
     k.updateMatrixWorld();
     const takt = STUFE[this.stufe].takt; if (takt && this.licht.castShadow && this.bildNr++ % takt === 0) { this._schattenfolge(); z.shadowMap.needsUpdate = true; }
-    this._lampen(dt); this.blende?.bild(dt, k); const px = Math.tan(k.fov * rad / 2) * 2 / this.leinwand.height; if (this.staub) this.staub.material.uniforms.uHoch.value = 1 / px; if (this.wetter) this.wetter.material.uniforms.uPunkt.value = px;
+    this._auge(dt, k); this._lampen(dt); this.blende?.bild(dt, k); const px = Math.tan(k.fov * rad / 2) * 2 / this.leinwand.height; if (this.staub) this.staub.material.uniforms.uHoch.value = 1 / px; if (this.wetter) this.wetter.material.uniforms.uPunkt.value = px;
     if (this.bahnen && this.karte.id === 'hafen') this.bahnen.visible = Math.abs(k.position.x) < 24 && k.position.z > -8;
     z.render(this.szene, k); k.quaternion.copy(q); k.updateMatrixWorld();
     if (vorn?.szene) { const w = vorn.kamera; if (this.vorn !== vorn) { this.vorn = vorn; vorn.szene.add(...this.lampenVorn); } if (vorn.szene.environment !== this.umgebung.texture) { vorn.szene.environment = this.umgebung.texture; vorn.szene.environmentIntensity = this.szene.environmentIntensity; } if (w.aspect !== k.aspect) { w.aspect = k.aspect; w.updateProjectionMatrix(); }

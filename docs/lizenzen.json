@@ -225,7 +225,7 @@
  },
  {
   "datei": "welten/palmen/welt.glb",
-  "titel": "Texturen Bark012, Bricks063, Bricks084, Concrete034, FlowerSet001, Foliage001, Foliage008, Ground023, Ground037, LeafSet004, LeafSet006, LeafSet008, LeafSet012, LeafSet013, LeafSet016, LeafSet017, LeafSet018, LeafSet020, LeafSet022, LeafSet023, LeafSet029, Moss001, PaintedMetal010, Planks037A, Rock044, Tiles098, Tiles116",
+  "titel": "Texturen Bark012, Bricks063, Bricks084, Concrete034, FlowerSet001, Foliage001, Foliage008, Ground023, Ground037, LeafSet004, LeafSet006, LeafSet008, LeafSet012, LeafSet013, LeafSet017, LeafSet018, LeafSet020, LeafSet022, LeafSet023, LeafSet029, Moss001, PaintedMetal010, Planks037A, Rock044, Tiles098, Tiles116",
   "urheber": "ambientCG (Lennart Demes)",
   "url": "https://ambientcg.com",
   "lizenz": "CC0 1.0",
@@ -302,6 +302,14 @@
   "url": "https://sketchfab.com/3d-models/376cab2e7b9c4434b047e5d2b7a77116",
   "lizenz": "CC BY 4.0",
   "geaendert": "Maße angepasst, vereinfacht, Texturen verkleinert"
+ },
+ {
+  "datei": "welten/palmen/himmel.webp",
+  "titel": "DaySkyHDRI026B",
+  "urheber": "ambientCG (Lennart Demes)",
+  "url": "https://ambientcg.com/view?id=DaySkyHDRI026B",
+  "lizenz": "CC0 1.0",
+  "geaendert": "Sonne entfernt, Farben angepasst, Wolken verfeinert, umgerechnet"
  },
  {
   "datei": "modelle/waffe-gewehr.glb",

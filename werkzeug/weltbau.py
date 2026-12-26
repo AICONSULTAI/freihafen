@@ -48,7 +48,7 @@ def tex_einfach(name, hell=1., satt=1., rau=None, rauf=1., metall=0., g=1024, to
     return dict(farbe=als(a), normal=bild(name, 'NormalGL', g), orm=orm(r * rauf if rau is None else rau + (r - r.mean()) * .8, metall))
 
 # Stoffe: m = Kachelmaß in Metern (0 = eigene UV), t = Funktion → dict(farbe, normal, orm, leuchtet) oder Name eines anderen Stoffs, farbe = Faktor,
-# leuchtet + staerke = Eigenleuchten, blend, maske, beide (beidseitig), rau. Endungen: _fern (Kulisse ohne Lichtkarte), _glas, _leuchtet.
+# leuchtet + staerke = Eigenleuchten, blend, maske, beide (beidseitig), rau. lochschatten=0…1: beim Backen wirft der Stoff Schatten nach seinem Alpha (Laub, Gitter), 1 = ganz dicht; zusammen mit KEIN_LICHT (Glas) wirft er nur Schatten und bekommt selbst kein Licht. Endungen: _fern (Kulisse ohne Lichtkarte), _glas, _leuchtet.
 # backt=(r, g, b, stärke): leuchtende Fläche gibt beim Backen wirklich Licht ab (für große Flächen; kleine Lampen besser über LAMPEN).
 STOFF = {}
 KEIN_LICHT = set()                                       # Stoffe, die beim Backen fehlen sollen (Glas, Aufkleber, feine Gitter)
@@ -231,10 +231,12 @@ def backe(tex, P, G):
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; c = s.cycles; c.device = 'CPU'; c.samples = STRAHLEN; c.use_adaptive_sampling = False; c.max_bounces = c.diffuse_bounces = LICHT['abprall']; c.glossy_bounces = 0; c.transmission_bounces = 0; c.caustics_reflective = c.caustics_refractive = False; c.sample_clamp_indirect = 12; c.use_denoising = False
     if opt('kerne', 0): s.render.threads_mode = 'FIXED'; s.render.threads = opt('kerne', 0)
     mittel = {n: linear(feld(t['farbe'].convert('RGB').resize((1, 1), Image.BOX))[0, 0]) if 'farbe' in t else np.ones(3) for n, t in tex.items()}
-    pos, nrm, uv, alb, gr, glut = [], [], [], [], [], []
+    pos, nrm, uv, alb, gr, glut = [], [], [], [], [], []; loch, tuv, mnr = [n for n in dict.fromkeys(q[0] for q in STUECKE) if STOFF[n].get('lochschatten')], [], []
     for st, ab, p, n, u, f, l, ins in STUECKE:
-        if st in KEIN_LICHT or st.endswith('_fern'): continue
-        o, g = P[ins][:, None], G[ins][:, None]; q = (o + l * g) / GROESSE; q[..., 1] = 1 - q[..., 1]; a = f * mittel.get(st if 't' not in STOFF[st] or callable(STOFF[st]['t']) else STOFF[st]['t'], np.ones(3)) * np.array(STOFF[st].get('farbe', (1, 1, 1))[:3]); gl = STOFF[st].get('backt')
+        if (st in KEIN_LICHT and st not in loch) or st.endswith('_fern'): continue
+        o, g = P[ins][:, None], G[ins][:, None]; q = (o + l * g) / GROESSE; q[..., 1] = 1 - q[..., 1]; q = q * 0 - 1 if st in KEIN_LICHT else q;      # KEIN_LICHT mit lochschatten: wirft nur Schatten
+        a = f * mittel.get(st if 't' not in STOFF[st] or callable(STOFF[st]['t']) else STOFF[st]['t'], np.ones(3)) * np.array(STOFF[st].get('farbe', (1, 1, 1))[:3]); gl = STOFF[st].get('backt')
+        tuv.append(u.reshape(-1, 2)); mnr.append(np.full(len(p), loch.index(st) + 1 if st in loch else 0, 'i'))
         pos.append(p.reshape(-1, 3)); nrm.append(n.reshape(-1, 3)); uv.append(q.reshape(-1, 2)); alb.append(np.broadcast_to(a, p.shape).reshape(-1, 3)); gr.append(np.full(len(p), p.shape[1])); glut.append(np.broadcast_to(np.array(gl[:3]) * gl[3] if gl else np.zeros(3), p.shape).reshape(-1, 3))
     pos, nrm, uv, alb, gr, glut = map(np.concatenate, (pos, nrm, uv, alb, gr, glut)); dreh = lambda a: np.stack([a[:, 0], -a[:, 2], a[:, 1]], 1)
     me = bpy.data.meshes.new('welt'); n = len(pos); me.vertices.add(n); me.vertices.foreach_set('co', dreh(pos).astype('f').ravel()); me.loops.add(n); me.loops.foreach_set('vertex_index', np.arange(n, dtype='i')); me.polygons.add(len(gr)); me.polygons.foreach_set('loop_start', (np.cumsum(gr) - gr).astype('i'))
@@ -243,6 +245,19 @@ def backe(tex, P, G):
     m = bpy.data.materials.new('b'); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); o = t.nodes.new('ShaderNodeOutputMaterial'); d = t.nodes.new('ShaderNodeBsdfDiffuse'); a = t.nodes.new('ShaderNodeAttribute'); a.attribute_name = 'alb'; i = t.nodes.new('ShaderNodeTexImage'); i.image = im; t.links.new(a.outputs['Color'], d.inputs[0]); leucht = glut.max() > 0; t.links.new(d.outputs[0], o.inputs[0])
     if leucht: ag = t.nodes.new('ShaderNodeAttribute'); ag.attribute_name = 'glut'; em = t.nodes.new('ShaderNodeEmission'); ad = t.nodes.new('ShaderNodeAddShader'); t.links.new(ag.outputs['Color'], em.inputs[0]); t.links.new(d.outputs[0], ad.inputs[0]); t.links.new(em.outputs[0], ad.inputs[1]); t.links.new(ad.outputs[0], o.inputs[0])
     t.nodes.active = i; i.select = True; me.materials.append(m)
+    if loch:                                              # Stoffe mit Löchern: für Schattenstrahlen durchsichtig, für das Backen selbst (Kamerastrahl) dicht
+        lu = me.uv_layers.new(name='bild', do_init=False); q = np.concatenate(tuv).astype('f'); q[:, 1] = 1 - q[:, 1]; lu.data.foreach_set('uv', q.ravel()); me.uv_layers.active = me.uv_layers['licht']; me.uv_layers['licht'].active_render = True; me.polygons.foreach_set('material_index', np.concatenate(mnr))
+        for n in loch:
+            b = tex[n if callable(STOFF[n]['t']) else STOFF[n]['t']]['farbe'].convert('RGBA'); b = b.resize((min(1024, b.width), min(1024, b.height)), Image.LANCZOS); bi = bpy.data.images.new('loch_' + n, b.width, b.height); bi.colorspace_settings.name = 'Non-Color'; al = feld(b)[::-1, :, 3:]; bi.pixels.foreach_set(np.concatenate([al, al, al, np.ones_like(al)], 2).astype('f').ravel()); lm = m.copy(); lm.name = 'loch_' + n; t = lm.node_tree
+            uvk, ti, lp, mal, mx, tr, mi = (t.nodes.new('ShaderNode' + k) for k in ('UVMap', 'TexImage', 'LightPath', 'Math', 'Math', 'BsdfTransparent', 'MixShader')); uvk.uv_map = 'bild'; ti.image = bi; mal.operation = 'MULTIPLY'; mal.inputs[1].default_value = STOFF[n]['lochschatten']; mx.operation = 'MAXIMUM'; aus = next(k for k in t.nodes if k.type == 'OUTPUT_MATERIAL'); vor = aus.inputs[0].links[0].from_socket
+            for x, y in ((uvk.outputs[0], ti.inputs[0]), (ti.outputs[0], mal.inputs[0]), (mal.outputs[0], mx.inputs[0]), (lp.outputs['Is Camera Ray'], mx.inputs[1]), (mx.outputs[0], mi.inputs[0]), (tr.outputs[0], mi.inputs[1]), (vor, mi.inputs[2]), (mi.outputs[0], aus.inputs[0])): t.links.new(x, y)
+            ziel_ = next(k for k in t.nodes if k.type == 'TEX_IMAGE' and k.image == im); t.nodes.active = ziel_; ziel_.select = True; me.materials.append(lm)
+        c.transparent_max_bounces = 12
+    # Schilder und andere Stoffe aus KEIN_LICHT mit eigener Insel: bekommen Licht, werfen aber keinen Schatten (sonst wären sie schwarz)
+    eigene = np.bincount(np.concatenate([np.unique(q[7]) for q in STUECKE if q[7].min() >= 0]), minlength=len(P)) == 1; geist = [q for q in STUECKE if q[0] in KEIN_LICHT and not re.search('_(fern|glas|leuchtet)$', q[0]) and q[7].min() >= 0 and eigene[q[7]].all()]; gb = None
+    if geist:
+        gp, gn, gu = (dreh(np.concatenate([q[i].reshape(-1, 3) for q in geist])).astype('f') for i in (2, 3, 3)); gu = np.concatenate([((P[q[7]][:, None] + q[6] * G[q[7]][:, None]) / GROESSE).reshape(-1, 2) for q in geist]).astype('f'); gu[:, 1] = 1 - gu[:, 1]; ge = np.concatenate([np.full(len(q[2]), q[2].shape[1]) for q in geist]); gm = bpy.data.meshes.new('geist'); gm.vertices.add(len(gp)); gm.vertices.foreach_set('co', gp.ravel()); gm.loops.add(len(gp)); gm.loops.foreach_set('vertex_index', np.arange(len(gp), dtype='i')); gm.polygons.add(len(ge)); gm.polygons.foreach_set('loop_start', (np.cumsum(ge) - ge).astype('i'))
+        gm.update(); gm.uv_layers.new(name='licht').data.foreach_set('uv', gu.ravel()); gm.color_attributes.new('alb', 'FLOAT_COLOR', 'CORNER').data.foreach_set('color', np.full(len(gp) * 4, .5, 'f')); gm.normals_split_custom_set(gn); gb = bpy.data.objects.new('geist', gm); s.collection.objects.link(gb); gm.materials.append(m); [setattr(gb, 'visible_' + a, False) for a in ('camera', 'diffuse', 'glossy', 'transmission', 'volume_scatter', 'shadow')]
     # Umgebung: Wasser, Kai, Himmel, Sonne, Lampen
     def flaeche(x, y, z, b, h, f): bpy.ops.mesh.primitive_plane_add(size=1, location=(x, y, z)); q = bpy.context.object; q.scale = (b, h, 1); mm = bpy.data.materials.new('f'); mm.use_nodes = True; mm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*f, 1); mm.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1; mm.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0; q.data.materials.append(mm)
     if LICHT['boden']: flaeche(0, 0, LICHT['bodenhoehe'], 2000, 2000, LICHT['boden'])
@@ -258,7 +273,7 @@ def backe(tex, P, G):
         else: li.shadow_soft_size = a.get('groesse', .1)
         if a['art'] == 'spot': li.spot_size = a.get('winkel', 2.5); li.spot_blend = a.get('weich', .6)
         x, y, z = a['ort']; q = bpy.data.objects.new('l', li); q.location = (x, -z, y); q.rotation_euler = Vector((r_[0], -r_[2], r_[1])).to_track_quat('-Z', 'Y').to_euler(); s.collection.objects.link(q)
-    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob; b = s.render.bake; b.margin = 0; b.use_clear = True; c.use_auto_tile = False if hasattr(c, 'use_auto_tile') else None
+    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); gb and gb.select_set(True); bpy.context.view_layer.objects.active = ob; b = s.render.bake; b.margin = 0; b.use_clear = True; c.use_auto_tile = False if hasattr(c, 'use_auto_tile') else None
     def back(art, filt=None): (bpy.ops.object.bake(type=art, pass_filter=filt, margin=0) if filt else bpy.ops.object.bake(type=art, margin=0)); r = np.zeros(GROESSE * GROESSE * 4, 'f'); im.pixels.foreach_get(r); a = r.reshape(GROESSE, GROESSE, 4)[::-1]; return a[..., :3].copy(), a[..., 3].copy()
     sag(f'backe {len(gr)} Flächen, {STRAHLEN} Strahlen'); r, da = back('DIFFUSE', {'DIRECT', 'INDIRECT'}); sag('Licht fertig'); c.samples = 1; no, da = back('NORMAL'); da = np.abs(no).sum(-1) > .01; fuelle(r, da); fuelle(no, da); no = no * 2 - 1; dehne(r, P, G); dehne(no, P, G); np.save(f'{ORT.zw}/roh.npy', r)
     return entrausche(bpy, r, no)

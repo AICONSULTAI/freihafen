@@ -13,7 +13,7 @@ const WELT = { value: new Float32Array(24) };   // gilt sofort für alle Stoffe,
 /* stimmung aus der Karte über die Vorgabe legen */
 export function lichtSetzen(st = {}, sonne) {
   const { dunst = {}, ton = {}, ...rest } = st, eigen = !!st.sonne; Object.assign(LICHT, VORGABE, rest, dunst, ton); LICHT.innen = (LICHT.innen || []).slice(0, 8); LICHT.lampen = (LICHT.lampen || []).slice(0, 40);
-  if (eigen) { const g = Math.max(...LICHT.sonne, 1e-3), n = LICHT.sonne.map(x => x / g); LICHT.mond = LICHT.sonne[2] >= LICHT.sonne[0]; LICHT.sonnenton = st.sonnenton || [1, 1, 1]; LICHT.bahn = st.bahn || LICHT.sonne.map(x => x * 1.25 / 4.6); LICHT.staub = st.staub || n.map(x => x * Math.min(.75, .15 + g * .13)); LICHT.kugel = n.map(x => x * (LICHT.mond ? 2.6 : 46)); LICHT.schein = LICHT.mond ? .22 : Math.min(1, .3 + g * .15); } else LICHT.mond = false;
+  if (eigen) { const g = Math.max(...LICHT.sonne, 1e-3), n = LICHT.sonne.map(x => x / g); LICHT.mond = LICHT.sonne[2] >= LICHT.sonne[0]; LICHT.sonnenton = st.sonnenton || [1, 1, 1]; LICHT.bahn = st.bahn || LICHT.sonne.map(x => x * 1.25 / 4.6); LICHT.staub = st.staub || n.map(x => x * Math.min(.75, .15 + g * .13)); LICHT.kugel = n.map(x => x * (LICHT.mond ? 1.15 : 46)); LICHT.schein = LICHT.mond ? .22 : Math.min(1, .3 + g * .15); } else LICHT.mond = false;
   const q = Math.hypot(sonne.x, sonne.z) || 1; WELT.value.set([sonne.x, sonne.y, sonne.z, LICHT.dichte, ...LICHT.kuehl, sonne.x / q, ...LICHT.warm, sonne.z / q, ...LICHT.hof, LICHT.satt, ...LICHT.schatten, 0, ...LICHT.licht, 0]); return LICHT;
 }
 

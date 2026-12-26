@@ -25,7 +25,7 @@ export async function ersatzWelt(karte, holBild) {
   const teile = { boden: [], lack: [], glatt: [], glas: [], fern: [] };
   const dazu = (wo, g, farbe, k) => { if (k) { g.rotateY(k.dreh); g.translate(k.x, k.y, k.z); } if (g.index) g = g.toNonIndexed(); if (wo !== 'boden' && wo !== 'glas') { const c = new T.Color(farbe), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new T.BufferAttribute(a, 3)); } teile[wo].push(g); };
   const hafen = karte.id === 'hafen', G = karte.grenzen, W = karte.stoffe || {}, ton = k => TON[k.art] || STOFFTON[W[k.art] || 'metall'];
-  if (hafen) dazu('boden', kasten(140, 3, 80, 0, -3, 19.6, 3.2)); else { dazu('boden', kasten(G.x[1] - G.x[0] + 60, 3, G.z[1] - G.z[0] + 60, (G.x[0] + G.x[1]) / 2, -3, (G.z[0] + G.z[1]) / 2, 3.2)); if (karte.boden && karte.boden !== 'beton') { stoff.boden.color.set(STOFFTON[karte.boden]).multiplyScalar(2); if (karte.boden === 'schnee') stoff.boden.map = null; } }
+  if (hafen) dazu('boden', kasten(140, 3, 80, 0, -3, 19.6, 3.2)); else { dazu('boden', kasten(G.x[1] - G.x[0] + 60, 3, G.z[1] - G.z[0] + 60, (G.x[0] + G.x[1]) / 2, -3, (G.z[0] + G.z[1]) / 2, 3.2)); if (karte.boden && karte.boden !== 'beton') { stoff.boden.color.set(STOFFTON[karte.boden]).multiplyScalar(2); if (karte.boden === 'schnee') { stoff.boden.map = null; stoff.boden.name = 'boden_schnee'; } } }
   for (const k of karte.koerper) {
     const { b, h, t, art } = k; if (art === 'unsichtbar') continue;
     if (k.form === 'rampe') { const g = keil(b, h, t, 1.5); g.rotateY(k.dreh); g.translate(k.x, k.y, k.z); dazu('glatt', g, ton(k)); continue; }

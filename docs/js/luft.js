@@ -26,8 +26,8 @@ export function baueBahnen(s, karte) {
 void bis(vec4 f, vec3 o, vec3 d, inout float a, inout float b) { float n = dot(f.xyz, d), p = dot(f.xyz, o) + f.w; n = abs(n) < 1e-5 ? 1e-5 : n; float s = -p / n, t = (1. - p) / n; a = max(a, min(s, t)); b = min(b, max(s, t)); }
 void main() { vec3 d = vP - cameraPosition; float b = length(d), a = 0.; d /= b; bis(vU, cameraPosition, d, a, b); bis(vV, cameraPosition, d, a, b); bis(vW, cameraPosition, d, a, b); float weg = max(b - a, 0.), summe = 0.;
   for (int i = 0; i < 4; i++) { vec3 p = cameraPosition + d * mix(a, b, (float(i) + .5) * .25); float u = dot(vU.xyz, p) + vU.w, w = dot(vV.xyz, p) + vV.w; vec4 r = texture2D(uRausch, vec2(u * .23 + vU.w, w * .61 + uZeit * .004));
-    summe += smoothstep(0., .10, u) * smoothstep(1., .90, u) * smoothstep(0., .03, w) * smoothstep(1., .97, w) * (.35 + 1.1 * r.g) * (.75 + .5 * texture2D(uRausch, p.xz * .06 + p.y * .11 + uZeit * .008).r)${hafen ? '' : ' * smoothstep(-.02, .35, dot(vW.xyz, p) + vW.w)'}; }
-  float hin = dot(d, SONNE); gl_FragColor = vec4(${v3(LICHT.bahn)} * summe * .25 * min(weg, 9.) * (.011 + .050 * pow(.5 + .5 * hin, 5.)), 1.);
+    summe += ${hafen ? 'smoothstep(0., .10, u) * smoothstep(1., .90, u) * smoothstep(0., .03, w) * smoothstep(1., .97, w)' : '.32 * smoothstep(0., .22, u) * smoothstep(1., .78, u) * smoothstep(0., .16, w) * smoothstep(1., .84, w)'} * (.35 + 1.1 * r.g) * (.75 + .5 * texture2D(uRausch, p.xz * .06 + p.y * .11 + uZeit * .008).r)${hafen ? '' : ' * smoothstep(-.02, .35, dot(vW.xyz, p) + vW.w)'}; }
+  float hin = dot(d, SONNE); gl_FragColor = vec4(${v3(LICHT.bahn)} * summe * .25 * min(weg, 9.) * (.011 + ${hafen ? '.038' : '.050'} * pow(.5 + .5 * hin, 5.)), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }` })); netz.renderOrder = 70; netz.name = 'lichtbahnen'; netz.matrixAutoUpdate = false; netz.formen = f; g.computeBoundingSphere(); return netz;
@@ -61,8 +61,8 @@ export function baueWetter(karte) {
   weltOrt(m, k); a = normalize(fall); lang = gr * (1. + .10 * length(fall)); breit = gr; deck = .9;`,
     regen: `float lage = mod(float(gl_InstanceID), 8.); vec3 fall = vec3(WIND.x, -9.5 - 2. * zufall.w, WIND.y); a = normalize(fall);
   if (lage < 6.) { vec3 k = lage < 3. ? vec3(9., 8., 9.) : vec3(30., 14., 30.); weltOrt(zufall.xyz * k + fall * uZeit, k); lang = lage < 3. ? .16 + .12 * zufall.w : .30; breit = lage < 3. ? .0016 : .004; deck = .40; }
-  else { float takt = uZeit * (2.2 + zufall.w) + zufall.z * 9., p = fract(takt); vec2 h = fract(zufall.xy + floor(takt) * vec2(.618, .381)) * 18.; vec2 o2 = cameraPosition.xz - 9., q = o2 + mod(h - o2, 18.); w = vec3(q.x, dachBei(q) + .01, q.y); if (w.y > cameraPosition.y) deck = 0.; else deck = .55 * (1. - p);
-    art = 1.; phase = p; if (lage < 7.) { a = vec3(0., 1., 0.); lang = breit = .035 + .06 * p; w.y += lang; } else { a = vec3(1., 0., 0.); quer = vec3(0., 0., 1.); fest = 1.; lang = breit = .02 + .10 * p; art = 2.; } }`,
+  else { float takt = uZeit * (2.2 + zufall.w) + zufall.z * 9., p = fract(takt); vec2 h = fract(zufall.xy + floor(takt) * vec2(.618, .381)) * 18.; vec2 o2 = cameraPosition.xz - 9., q = o2 + mod(h - o2, 18.); w = vec3(q.x, dachBei(q) + .01, q.y); if (w.y > cameraPosition.y) deck = 0.; else deck = .34 * (1. - p);
+    art = 1.; phase = p; if (lage < 7.) { a = vec3(0., 1., 0.); lang = breit = .018 + .034 * p; w.y += lang; } else { a = vec3(1., 0., 0.); quer = vec3(0., 0., 1.); fest = 1.; lang = breit = .015 + .075 * p; deck *= .7; art = 2.; } }`,
     blueten: `vec3 k = float(gl_InstanceID % 2) < .5 ? vec3(12., 7., 12.) : vec3(34., 14., 34.); vec3 fall = vec3(WIND.x * (.5 + zufall.w), -(.35 + .4 * zufall.z), WIND.y * (.5 + zufall.w)); weltOrt(zufall.xyz * k + fall * uZeit + vec3(sin(uZeit * .9 + zufall.y * 30.), 0., cos(uZeit * .8 + zufall.x * 30.)) * .5, k);
   float t = uZeit * (1.2 + 2. * zufall.w) + zufall.z * 30.; vec3 u = normalize(zufall.zxy - .5); a = normalize(cos(t) * normalize(cross(u, vec3(.3, 1., .2))) + sin(t) * cross(u, normalize(cross(u, vec3(.3, 1., .2))))); quer = normalize(cross(a, u + .4 * vec3(sin(t * .7), cos(t * .6), 0.))); fest = 1.; lang = .016 + .012 * zufall.w; breit = lang * .72; deck = .95; art = 3.;`,
     pollen: `vec3 k = float(gl_InstanceID % 3) < 1.5 ? vec3(10., 6., 10.) : vec3(24., 10., 24.); weltOrt(zufall.xyz * k + vec3(WIND.x * .3, -.04, WIND.y * .3) * uZeit + vec3(sin(uZeit * .31 + zufall.y * 40.), sin(uZeit * .23 + zufall.x * 50.) * .6, cos(uZeit * .27 + zufall.z * 30.)) * .6, k); a = vec3(0., 1., 0.); lang = breit = .0035 + .005 * zufall.w; deck = .55 + .45 * sin(uZeit * (1. + zufall.x * 2.) + zufall.z * 60.);`,
@@ -78,19 +78,33 @@ void main() { vec3 a = vec3(0., 1., 0.), quer = vec3(0.); float lang = .01, brei
   vec3 zu = w - cameraPosition; float weit = length(zu); zu /= max(weit, .01); if (fest < .5) quer = normalize(cross(zu, a)); ${w.art === 'schnee' || w.art === 'pollen' ? 'a = normalize(a - zu * dot(a, zu) * .92); if (art < .5) a = cross(quer, zu);' : ''}
   float min1 = uPunkt * weit * .75; deck *= breit / max(breit, min1) * rand * smoothstep(.25, .9, weit); breit = max(breit, min1); lang = max(lang, min1);
   if (art < .5 || art > 2.5) deck *= step(dachBei(w.xz), w.y + .02) * step(0., w.y); deck *= 1. - step(.5, innenBei(w));
-  float gegen = max(dot(zu, SONNE), 0.); vF = ${v3(hell)} * ${{ schnee: '2.8', regen: '1.9' }[w.art] || '2.2'} + ${v3(LICHT.sonne)} * (${w.art === 'pollen' ? '.03 + .55 * pow(gegen, 5.)' : '.05 + .20 * pow(gegen, 4.)'});
-  ${lampen ? 'for (int i = 0; i < 6; i++) { vec3 L = uLampe[i].xyz - w; float d2 = dot(L, L); vF += uLampeF[i] * (max(0., 1. - d2 * d2 * uLampe[i].w) / (d2 + 1.5) * .22); }' : ''}
+  float gegen = max(dot(zu, SONNE), 0.); vF = ${v3(hell)} * ${{ schnee: '2.8', regen: '2.6' }[w.art] || '2.2'} + ${v3(LICHT.sonne)} * (${w.art === 'pollen' ? '.03 + .55 * pow(gegen, 5.)' : '.05 + .20 * pow(gegen, 4.)'});
+  ${lampen ? `for (int i = 0; i < 6; i++) { vec3 L = uLampe[i].xyz - w; float d2 = dot(L, L); vF += uLampeF[i] * (max(0., 1. - d2 * d2 * uLampe[i].w) / (d2 + 1.5) * ${w.art === 'regen' ? '.42' : '.24'}); }` : ''}
   vF = mix(dunstFarbe(zu), vF, exp(-weit * uWelt[0].w)); vP = position.xy; vT = vec2(deck, phase); vArt = art; vec3 q = w + a * position.y * lang + quer * position.x * breit; gl_Position = deck < .01 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(q, 1.); }`,
     fragmentShader: `varying vec2 vP; varying vec3 vF; varying vec2 vT; flat varying float vArt; ${dunstGLSL()}
 void main() { float r = length(vP), a; vec3 f = vF;
   ${{ schnee: 'a = smoothstep(1., .35, r);', pollen: 'a = smoothstep(1., .1, r);', blueten: 'float spitz = abs(vP.x) - (1. - vP.y * vP.y) * (.75 + .25 * vP.y); a = smoothstep(.06, -.06, spitz); f *= mix(vec3(1.5, .95, 1.1), vec3(1.7, 1.45, 1.5), smoothstep(-1., .8, vP.y)) * (gl_FrontFacing ? 1. : .8);',
-      regen: `if (vArt < .5) a = smoothstep(1., .2, abs(vP.x)) * smoothstep(-1., -.2, vP.y) * smoothstep(1., .7, vP.y); else if (vArt < 1.5) { vec2 q = vec2(abs(vP.x), vP.y * .5 + .5); float bogen = abs(q.y - q.x * (1.7 - q.x * 1.1) * (1.2 - vT.y * .8)); a = smoothstep(.13, .02, bogen) * step(q.x, .25 + vT.y) * smoothstep(-.1, .25, fract(q.x * 3.7 + vT.y) - .25) * (1. - vT.y); } else a = smoothstep(.22, .05, abs(r - .75)) * .6;` }[w.art]}
+      regen: `if (vArt < .5) a = smoothstep(1., .2, abs(vP.x)) * smoothstep(-1., -.2, vP.y) * smoothstep(1., .7, vP.y); else if (vArt < 1.5) { vec2 q = vec2(abs(vP.x), vP.y * .5 + .5); float bogen = abs(q.y - q.x * (1.7 - q.x * 1.1) * (1.2 - vT.y * .8)); a = smoothstep(.22, .0, bogen) * step(q.x, .25 + vT.y) * smoothstep(-.1, .25, fract(q.x * 3.7 + vT.y) - .25) * (1. - vT.y); } else a = smoothstep(.25, .0, abs(r - .74)) * .7;` }[w.art]}
   a *= vT.x; gl_FragColor = vec4(f, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   gl_FragColor = vec4(gl_FragColor.rgb * a, ${w.art === 'pollen' ? '0.' : 'a'}); }` }));
   netz.frustumCulled = false; netz.renderOrder = 72; netz.name = 'wetter'; netz.matrixAutoUpdate = false; netz.menge = k => { g.instanceCount = Math.max(8, Math.round(n * k)); }; netz.dach = dach.t; return netz;
 }
+
+/* ---- Schein um die Lampen: weiche Scheiben, bei Regen und Schnee größer. lampe.hof = Stärke (Vorgabe 1, 0 = ohne) ---- */
+export function baueSchein() {
+  const L = LICHT.lampen.filter(l => l.hof !== 0); if (!L.length) return null; const g = new T.InstancedBufferGeometry(), gr = LICHT.wetter ? 1.25 : 1;
+  g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = L.length;
+  g.setAttribute('ort', new T.InstancedBufferAttribute(Float32Array.from(L.flatMap(l => [...l.ort, klemme((l.weite || 10) * .085, .35, 1.3) * gr])), 4)); g.setAttribute('ton', new T.InstancedBufferAttribute(Float32Array.from(L.flatMap(l => { const h = Math.max(...l.farbe, .01); return l.farbe.map(x => x / h * (l.hof ?? 1) * klemme(l.staerke * LICHT.belichtung / 4, .35, 1) / LICHT.belichtung); })), 3));
+  const netz = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: 'attribute vec4 ort; attribute vec3 ton; varying vec2 vP; varying vec3 vF; void main() { vec4 m = viewMatrix * vec4(ort.xyz, 1.); float weit = length(m.xyz); m.xyz *= 1. - min(.45, weit * .5) / max(weit, .01); m.xy += position.xy * ort.w * (1. + weit * .012); vP = position.xy; vF = ton * smoothstep(.6, 2.5, weit) * exp(-weit * .012); gl_Position = projectionMatrix * m; }',
+    fragmentShader: `varying vec2 vP; varying vec3 vF; void main() { float r = length(vP); if (r > 1.) discard; float k = 1. - r; gl_FragColor = vec4(vF * (.16 * k * k + .22 * exp(-r * r * 14.) * k), 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}` })); netz.frustumCulled = false; netz.renderOrder = 65; netz.name = 'lampenschein'; netz.matrixAutoUpdate = false; return netz;
+}
+const klemme = (x, a, b) => Math.min(b, Math.max(a, x));
 
 /* konvexe Flächen an der Ebene n·p ≤ d abschneiden und den Schnitt schließen */
 function schneide(fl, n, d) {
