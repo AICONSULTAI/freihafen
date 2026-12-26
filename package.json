@@ -1,0 +1,12 @@
+{
+  "name": "freihafen",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Ego-Shooter im Containerhafen für Handy und Laptop, allein oder zu acht",
+  "type": "module",
+  "scripts": {
+    "start": "node server/local.mjs",
+    "karte": "node werkzeug/karte.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
