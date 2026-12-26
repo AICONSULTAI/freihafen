@@ -103,7 +103,7 @@ def rohr(stoff, a, b, r, n=8, farbe=None, r2=None, deckel=False, dichte=None):
 def balken(stoff, a, b, d, farbe=None, h=None, enden=False):
     """Vierkant zwischen zwei Punkten, d breit, h hoch."""
     a, b = v3(*a), v3(*b); r = b - a; l = np.linalg.norm(r); r /= l; q = np.cross(v3(0, 1, 0), r) if abs(r[1]) < .99 else v3(1, 0, 0); q /= np.linalg.norm(q); o = np.cross(r, q); h = h or d; q = q * d / 2; o = o * h / 2
-    for u, v in ((q, o), (-o, q), (-q, -o), (o, -q)): platte(stoff, a + v - u, u * 2, b - a, farbe)
+    for u, v in ((q, o), (-o, q), (-q, -o), (o, -q)): platte(stoff, a + v + u, u * -2, b - a, farbe)      # Seiten nach außen
     if enden: platte(stoff, b - q - o, 2 * q, 2 * o, farbe); platte(stoff, a + q - o, -2 * q, 2 * o, farbe)
 WELLE = np.array([[0, 0], [.27, 0], [.5, 1], [.77, 1]])
 def welle(stoff, O, U, V, n, tiefe, uvf, farbe=None, h=10., ins=None, von=0, bis=None, unten=0., oben=1., vor=0., licht=3):
@@ -329,7 +329,7 @@ def lizenzen():
     f = {x['uid'][:8]: x for x in json.load(open(f'{S}/objav/frei.json'))}; d = f'welten/{ORT.id}/welt.glb'
     L = [dict(datei=d, titel='Texturen ' + ', '.join(sorted(TEXTUREN)), urheber='ambientCG (Lennart Demes)', url='https://ambientcg.com', lizenz='CC0 1.0', geaendert='Farben angepasst, zu Atlanten zusammengesetzt')] if TEXTUREN else []
     for m in MODELLE.values(): x = f[m['q']]; L.append(dict(datei=d, titel=x['name'], urheber=x['user'], url=x['url'], lizenz={'by': 'CC BY 4.0', 'cc0': 'CC0 1.0'}[x['lic']], geaendert='Maße angepasst, vereinfacht, Texturen verkleinert'))
-    json.dump(L + EXTRA_LIZENZEN, open(f'{WURZEL}/docs/lizenzen-{ORT.id}.json', 'w'), ensure_ascii=False, indent=1)
+    json.dump(L + EXTRA_LIZENZEN, open(f'{WURZEL}/docs/lizenzen-{ORT.id}.json' if ORT.ziel == ORT.welt else f'{ORT.ziel}/lizenzen-{ORT.id}.json', 'w'), ensure_ascii=False, indent=1)
 EXTRA_LIZENZEN = []                                      # z. B. das Himmelsfoto
 def fertige(baue):
     """Alles bauen und schreiben. Backen läuft hinter einer Sperre, damit sich die Welten nicht gegenseitig die Kerne nehmen."""

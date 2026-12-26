@@ -106,7 +106,7 @@ def laubatlas():
     b = Image.new('RGBA', (2048, 2048), (0, 0, 0, 0)); setz = lambda n, q: b.paste(q.crop((0, 0, FELD[n][2], FELD[n][3])), FELD[n][:2]); g = lambda n: FELD[n][2:]
     setz('wedel1', wedel(*g('wedel1'), 1, 1.0, .06, .02)); setz('wedel2', wedel(*g('wedel2'), 2, .95, .25, .16)); setz('duerr', wedel(*g('duerr'), 3, 1., n=64, trocken=True)); setz('farn', farnwedel(*g('farn'), 4)); setz('faecher', faecher(640, 5)); setz('gras', grasbusch(*g('gras'), 6))
     setz('banane', grossblatt(*g('banane'), 'LeafSet022', 7, 1.0, (.92, 1.02, .70), risse=9, welche=1)); setz('taro', grossblatt(*g('taro'), 'LeafSet023', 8, .92, (.80, 1., .80), welche=0)); setz('monstera', grossblatt(*g('monstera'), 'LeafSet023', 9, .72, (.72, 1., .78), schlitze=10, welche=1))
-    glanz, rund, herz = blaetter('LeafSet022', hell=.95, satt=.9, ton=(.85, 1, .8))[:5], blaetter('LeafSet018', hell=.75, satt=.85, ton=(.8, 1, .75)), blaetter('LeafSet004', hell=1.7, satt=.8, ton=(.95, 1, .9)); ef = blaetter('LeafSet017', hell=1.05, satt=1.1, ton=(.8, 1, .75)) + blaetter('LeafSet029', True, .85, .9)[:4]
+    glanz, rund, herz = blaetter('LeafSet022', hell=.95, satt=.9, ton=(.85, 1, .8))[:5], blaetter('LeafSet018', hell=.75, satt=.85, ton=(.8, 1, .75)), blaetter('LeafSet004', hell=1.7, satt=.8, ton=(.95, 1, .9)); ef = blaetter('LeafSet017', hell=.92, satt=1.35, ton=(.78, 1, .62)) + blaetter('LeafSet029', True, .85, .9)[:4]
     setz('busch', strauss(480, 480, 10, [(glanz, 1, (1, 1, 1)), (rund, 1, (1, 1, 1)), (herz, 1, (1, 1, 1))], 90)); setz('efeu', strauss(480, 480, 11, [(ef, 1, (1, 1, 1))], 150, von=.12, bis=.22)); setz('bougain', strauss(480, 480, 12, [(rund, .9, (1, 1, 1))], 60, von=.12, bis=.2, blueten=bougain)); setz('orange', strauss(480, 480, 13, [(glanz, .8, (.8, 1, .85)), (herz, .9, (.9, 1, .9))], 95, von=.15, bis=.27, blueten=orangen))
     setz('ranke1', ranke(1000, 180, 14)); setz('ranke2', ranke(1000, 180, 15, 34)); fr = farnwedel(460, 120, 16); q = Blattwerk(460, 376); r = random.Random(17)
     for i in range(20): w = math.pi / 2 + (i / 19 - .5) * 3.0 * (1 if i % 2 else .8); q.lege(fr, 230, 340, w, 216 if abs(w - 1.57) > .9 else 320 * (.8 + .2 * r.random()), 1, .6 + .02 * i + .15 * r.random(), schatten=.4)
@@ -381,18 +381,18 @@ def brocken(stoff, b, h, t, saat, stark=.13, rund=.25, teil=.62, ohne='u', flach
         g = np.array([b, h, t]); nu, nv = max(2, round(g[u] / teil)), max(2, round(g[v] / teil)); gu, gv = np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1), indexing='ij'); P = np.zeros((nu + 1, nv + 1, 3)); si = 1 if s in 'seo' else -1; P[..., u] = gu * g[u] - (g[u] / 2 if u != 1 else 0); P[..., v] = gv * g[v] - (g[v] / 2 if v != 1 else 0); P[..., a] = (h if s == 'o' else 0) if a == 1 else si * g[a] / 2
         k = np.stack([np.clip(P[..., 0], -b / 2 + r, b / 2 - r), np.clip(P[..., 1], 0 if 'u' in ohne else r, h - r), np.clip(P[..., 2], -t / 2 + r, t / 2 - r)], -1); n = P - k; n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-9); we = wellig(P + Z.M[:3, 3], saat, f); Q = k + n * (r + (we[..., None] - .25) * stark)
         if flach is not None: Q[..., 1] = np.where(Q[..., 1] > h - r * .9, np.minimum(Q[..., 1], h + flach * np.clip(we, -1, 1)), Q[..., 1]) if ober is None else Q[..., 1]
-        F.append((s, u, v, Q, si, g)); alle.append(Q)
+        F.append((s, u, v, Q, si, g, P)); alle.append(Q)
     nm = {}; sch = lambda p: tuple(np.round(p, 3))
     fl = []
-    for s, u, v, Q, si, g in F:
-        a, c, e, k = Q[:-1, :-1], Q[1:, :-1], Q[1:, 1:], Q[:-1, 1:]; q = np.stack([a, c, e, k], 2).reshape(-1, 4, 3); n = np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]); aus = {'s': (0, 0, 1), 'n': (0, 0, -1), 'e': (1, 0, 0), 'w': (-1, 0, 0), 'o': (0, 1, 0), 'u': (0, -1, 0)}[s]; dr = n @ np.array(aus, 'f8') .astype('f8'); um = dr.sum() < 0
-        if um: q = q[:, ::-1]; n = -n
-        fl.append((s, u, v, q, n, um, g))
+    for s, u, v, Q, si, g, P0 in F:
+        a, c, e, k = Q[:-1, :-1], Q[1:, :-1], Q[1:, 1:], Q[:-1, 1:]; q = np.stack([a, c, e, k], 2).reshape(-1, 4, 3); q0 = np.stack([P0[:-1, :-1], P0[1:, :-1], P0[1:, 1:], P0[:-1, 1:]], 2).reshape(-1, 4, 3); n = np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]); aus = {'s': (0, 0, 1), 'n': (0, 0, -1), 'e': (1, 0, 0), 'w': (-1, 0, 0), 'o': (0, 1, 0), 'u': (0, -1, 0)}[s]; dr = n @ np.array(aus, 'f8') .astype('f8'); um = dr.sum() < 0
+        if um: q = q[:, ::-1]; q0 = q0[:, ::-1]; n = -n
+        fl.append((s, u, v, q, n, q0, g))
         for p4, n_ in zip(q, n):
             for p in p4: nm[sch(p)] = nm.get(sch(p), 0) + n_
     m = STOFF[stoff]['m'] or 1
-    for s, u, v, q, n, um, g in fl:
-        N = np.array([[ein(nm[sch(p)]) for p in p4] for p4 in q]); um_ = {'s': q[..., 0], 'e': b / 2 + t / 2 - q[..., 2], 'n': b + t - q[..., 0], 'w': 1.5 * (b + t) + q[..., 2]}.get(s, q[..., 0]); U = np.stack([um_, -q[..., 1] if v == 1 else q[..., v]], -1) / m + [saat * .37 % 1, saat * .61 % 1]; L = np.stack([q[..., u] / g[u] + .5, (1 - q[..., v] / g[v]) if v == 1 else q[..., v] / g[v] + .5], -1); w = np.clip((N[..., 1] - .25) * 1.4 + wellig(q.reshape(-1, 3) + Z.M[:3, 3], saat + 5, 1.6).reshape(q.shape[:2]) * .5, 0, 1) * moos + np.clip(.35 - q[..., 1], 0, .35) * moos; f_ = np.array(farbe) * (.86 + .14 * np.clip(wellig(q.reshape(-1, 3) + Z.M[:3, 3], saat + 9, .8).reshape(q.shape[:2]), -1, 1))[..., None]; f_ = f_ * (1 - np.clip(w, 0, 1)[..., None]) + np.clip(w, 0, 1)[..., None] * np.array([.42, .60, .22]); gib(stoff, q, U, f_, N, np.clip(L, 0, 1), insel(max(3, g[u] * d), max(3, g[v] * d)))
+    for s, u, v, q, n, q0, g in fl:
+        N = np.array([[ein(nm[sch(p)]) for p in p4] for p4 in q]); um_ = {'s': q0[..., 0], 'e': b / 2 + t / 2 - q0[..., 2], 'n': b + t - q0[..., 0], 'w': 1.5 * (b + t) + q0[..., 2]}.get(s, q0[..., 0]); U = np.stack([um_, -q0[..., 1] if v == 1 else q0[..., v]], -1) / m + [saat * .37 % 1, saat * .61 % 1]; L = np.stack([q0[..., u] / g[u] + (.5 if u != 1 else 0), (1 - q0[..., v] / g[v]) if v == 1 else q0[..., v] / g[v] + .5], -1); w = np.clip((N[..., 1] - .25) * 1.4 + wellig(q.reshape(-1, 3) + Z.M[:3, 3], saat + 5, 1.6).reshape(q.shape[:2]) * .5, 0, 1) * moos + np.clip(.35 - q[..., 1], 0, .35) * moos; f_ = np.array(farbe) * (.86 + .14 * np.clip(wellig(q.reshape(-1, 3) + Z.M[:3, 3], saat + 9, .8).reshape(q.shape[:2]), -1, 1))[..., None]; f_ = f_ * (1 - np.clip(w, 0, 1)[..., None]) + np.clip(w, 0, 1)[..., None] * np.array([.42, .60, .22]); gib(stoff, q, U, f_, N, np.clip(L, 0, 1), insel(max(3, g[u] * d), max(3, g[v] * d)))
 def treppe(l, h, t, n, stoff='sandstein', farbe=SAND, wange='sandstein'):
     """Stufen auf einer Rampe entlang +x, Mitte unten im Ursprung. Die Rampenfläche läuft durch die Mitte der Auftritte."""
     dx, dy = l / n, h / n
@@ -416,7 +416,7 @@ def gebuesch(b, h, t, saat, art=(('busch', 1.),), g=.62, dicht=1.5, kern=.20, fa
         O, U, V, N = v3(*O), v3(*U), v3(*V), v3(*N); lu, lv = np.linalg.norm(U), np.linalg.norm(V); nu, nv = max(1, round(lu * math.sqrt(dicht) / 1.0)), max(1, round(lv * math.sqrt(dicht) / 1.0))
         for i in range(nu):
             for j in range(nv):
-                q = g * r.uniform(.82, 1.18); w = r.random() * TAU; a, c = ein(U), ein(V); u = min(1 - q * .3 / lu, max(q * .3 / lu, (i + .5 + r.gauss(0, .2)) / nu)); v = min(1 - q * .25 / lv, max(0, (j + .5 + r.gauss(0, .2)) / nv)); M_ = O + U * u + V * v - N * r.uniform(.05, .17); kipp = r.gauss(0, .28); k2 = r.gauss(0, .28); a2 = ein(a + N * kipp); c2 = ein(c + N * k2); hh = (M_[1] - y) / max(.3, h); f = np.array(farbe) * r.uniform(.72, 1.) * (.72 + .28 * hh); n_ = r.choices(arten, gew)[0]; blattkarte(n_, M_, (a2 * math.cos(w) + c2 * math.sin(w)) * q * .62, (-a2 * math.sin(w) + c2 * math.cos(w)) * q * .62, tuple(f), 5, .10)
+                q = g * r.uniform(.82, 1.18); w = r.random() * TAU; a, c = ein(U), ein(V); u = min(1 - q * .3 / lu, max(q * .3 / lu, (i + .5 + r.gauss(0, .2)) / nu)); v = min(1 - q * .25 / lv, max(0, (j + .5 + r.gauss(0, .2)) / nv)); M_ = O + U * u + V * v - N * r.uniform(.05, .17); kipp = r.gauss(0, .28); k2 = r.gauss(0, .28); a2 = ein(a + N * kipp); c2 = ein(c + N * k2); hh = (M_[1] - y) / max(.3, h); f = np.array(farbe) * [.80, .90, .72] * r.uniform(.72, 1.) * (.72 + .28 * hh); n_ = r.choices(arten, gew)[0]; blattkarte(n_, M_, (a2 * math.cos(w) + c2 * math.sin(w)) * q * .62, (-a2 * math.sin(w) + c2 * math.cos(w)) * q * .62, tuple(f), 5, .10)
 def palme(x, z, y0, h, r0=.21, saat=0, lang=3.2, n=20, schief=(0, 0), breit=1., alt=5, farbe=GRUEN, stamm=True, r1=None):
     """Hohe Palme mit leicht gebogenem Stamm, Krone in Höhe y0 + h."""
     if stamm: j = max(3, round(h / 1.2)); s = np.linspace(0, 1, j + 1); r1 = r1 or r0 * .74; dreher('rinde', [(r0 * (1.22 if i == 0 else 1) + (r1 - r0) * t, h * t) for i, t in enumerate(s)] + [(r1 * 1.35, h + .16), (r1 * .5, h + .42)], 9, (1, .97, .9), 9, 1, achse=[(x + schief[0] * t * t, y0 + h * t, z + schief[1] * t * t) for t in s] + [(x + schief[0], y0 + h + .16, z + schief[1]), (x + schief[0], y0 + h + .42, z + schief[1])])
@@ -435,8 +435,12 @@ def topf(x, y, z, r=.14, h=.26, art=None, saat=0, farbe=(1, 1, 1), kippe=False):
     elif art == 'taro': grossblatter(x, y1, z, 'taro', 5, r * 2.6, r * 1.9, saat, 1.15, .8, dicke=.008)
     elif art == 'bluete': blattkarte('bougain', (x, y1 + r * 1.4, z), (r * 1.9, 0, 0), (0, r * 1.9, 0), licht=8); blattkarte('bougain', (x, y1 + r * 1.4, z), (0, 0, r * 1.9), (0, r * 1.9, 0), licht=8)
 def efeu_saeule(x, z, h, saat, r=.22, y=0.):
-    q = random.Random(saat)
-    for i in range(int(h * 3.2)): w = q.random() * TAU; g = .30 * q.uniform(.7, 1.3) * (1.15 - .5 * i / (h * 3.2)); n = v3(math.sin(w), 0, math.cos(w)); a = v3(n[2], 0, -n[0]); s = q.gauss(0, .6); blattkarte('efeu', v3(x, y + h * (i + .5) / (h * 3.2), z) + n * r, (a * math.cos(s) + v3(0, 1, 0) * math.sin(s)) * g, (v3(0, 1, 0) * math.cos(s) - a * math.sin(s) + n * .15) * g, tuple(np.array([.72, .86, .66]) * q.uniform(.7, 1.)), 5, .15)
+    q = random.Random(saat); n = int(h * 5.6); w0 = q.random() * TAU; dr = q.choice((1, -1)) * q.uniform(1.3, 2.4)
+    for i in range(n):
+        t = i / n; w = w0 + dr * h * t + q.gauss(0, .55 - .25 * t); g = .25 * q.uniform(.8, 1.25) * (1.2 - .65 * t); n_ = v3(math.sin(w), 0, math.cos(w)); a = v3(n_[2], 0, -n_[0]); s = q.random() * TAU; c, e = math.cos(s), math.sin(s); hoch_ = v3(0, 1, 0) + n_ * q.uniform(-.15, .35); blattkarte('efeu', v3(x, y + h * t + .06, z) + n_ * r * q.uniform(.8, 1.1), (a * c + hoch_ * e) * g, (hoch_ * c - a * e) * g, tuple(np.array([.80, .92, .72]) * q.uniform(.6, 1.) * (.8 + .2 * t)), 5)
+def sack(b, h, t, ton, saat):
+    """Praller Sack: gestauchtes Kissen, Mitte unten im Ursprung."""
+    r = random.Random(saat); nu, nv = 10, 5; e = lambda x, p: math.copysign(abs(x) ** p, x); G = np.array([[(b / 2 * e(math.cos(u), .55) * math.cos(f) ** .45, h * (.5 + .5 * e(math.sin(f), .8)) * (1 + .05 * math.sin(3 * u + saat)), t / 2 * e(math.sin(u), .55) * math.cos(f) ** .45 * (1 + .04 * math.sin(2 * u + saat * 2))) for u in np.linspace(0, TAU, nu + 1)] for f in np.linspace(-1.45, 1.45, nv + 1)]); du, dv = np.gradient(G, axis=1), np.gradient(G, axis=0); N = np.cross(dv, du); N /= np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9); N *= np.where(((G - [0, h / 2, 0]) * N).sum(-1, keepdims=True) < 0, -1, 1); U = np.stack(np.meshgrid(np.linspace(0, 2 * (b + t), nu + 1), np.linspace(0, h * 2, nv + 1)), -1) / .8; L = np.stack(np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(1, 0, nv + 1)), -1); f = lambda A: np.stack([A[:-1, 1:], A[:-1, :-1], A[1:, :-1], A[1:, 1:]], 2).reshape(-1, 4, A.shape[-1]); gib('ton', f(G), f(U), ton, f(N), f(L), insel(2 * (b + t) * 9, h * 2 * 9))
 
 # ---------------------------------------------------------------- Bauteile nach art
 class laengs:
@@ -610,8 +614,9 @@ def b_regal(k):
 @bau
 def b_erdsaecke(k):
     with von(k):
-        for j, (n, y) in enumerate(((3, 0), (3, .27), (2, .54), (2, .80))):
-            for i in range(n): x = (i - (n - 1) / 2) * k['b'] / 3.05; o = ort(x, y, R_.gauss(0, .03), R_.gauss(0, .06) + (math.pi if j % 2 else 0)); o.__enter__(); brocken('ton', k['b'] / 3 * 1.02, .29, k['t'] * (.98 - .05 * j), 30 + j * 5 + i, .07, .145, .16, 'u', None, tuple(np.array([.80, .68, .48]) * R_.uniform(.8, 1.)), .12, 9); o.__exit__()
+        for j, (n, y) in enumerate(((3, 0), (3, .26), (3, .52), (2, .78))):
+            for i in range(n):
+                with ort((i - (n - 1) / 2) * k['b'] / 3.0 + R_.gauss(0, .015), y, R_.gauss(0, .03), R_.gauss(0, .07)): sack(k['b'] / 3 * 1.06, .30, k['t'] * R_.uniform(.92, 1.02), tuple(np.array([.80, .68, .48]) * R_.uniform(.75, 1.)), 30 + j * 5 + i)
 @bau
 def b_wasserfass(k):
     with von(k):
@@ -657,7 +662,7 @@ def b_balustrade(k):
 @bau
 def b_hecke(k):
     s = int(abs(k['x'] * 3 + k['z'])) + 70
-    with von(k): gebuesch(k['b'], k['h'], k['t'], s, (('busch', .75), ('efeu', .25)) if k.get('rand') else (('busch', 1.),), .60, 1.7, .16, (.86, .92, .78))
+    with von(k): gebuesch(k['b'], k['h'], k['t'], s, (('busch', .75), ('efeu', .25)) if k.get('rand') else (('busch', 1.),), .60, 1.7, .16, (.80, .88, .74))
 @bau
 def b_schubkarre(k):
     with von(k): ding('karre', .74, .84, 1.55, dreh=math.pi / 2)
@@ -754,7 +759,9 @@ def zutaten():
         for x, z in ((14, -15), (-14, -5), (14, 5), (-14, 10), (14, -10), (-14, -15), (6, 13.17), (-10, 13.17), (-14, 0), (14, 0), (-14, 5), (10, 13.17), (-6, 13.17), (-14, -10), (14, 10)): efeu_saeule(x, z, r.uniform(3.2, 8.0), r.randrange(999), .19)
         for x, z in ((11.6, -10.4), (-11.6, 3.4), (-11.6, -15), (11.6, -1.2), (11.6, 3.4), (-11.6, -5.8), (11.6, -15), (-11.6, -10.4)): efeu_saeule(x, z, r.uniform(1.6, 2.75), r.randrange(999), .09)
         for s in (1, -1):                                 # Efeu kriecht über das Galeriegeländer, Farn in den Ecken und an den Wänden
-            for z, l in ((-16.4, 2.6), (-9.6, 3.2), (.2, 2.8)): bewuchs((-11.42, 2.55, z + l / 2), (0, 0, -l), (0, 1.35, 0), 17, int(z * 7) + 3, g=.40) if s < 0 else bewuchs((11.42, 2.55, z - l / 2), (0, 0, l), (0, 1.35, 0), 17, int(z * 7), g=.40)
+            for z in (-16.6, -15., -13.5, -9.8, -8.4, -7., -1.2, .3, 1.7, 3.2):
+                l, y = r.uniform(1.5, 2.3), 4.0
+                for q in range(2): p = r.random() * 6; streif(r.choice(('ranke1', 'ranke2')), [(s * (11.49 + .05 * math.sin(p + 2 * i)), y + .03 + .06 * math.sin(p * 2 + 1.7 * i) - (.10 * i if q and i > 2 else 0), z + (l * i / 5) * (1 if q else -1)) for i in range(6)], ein(v3(s * -.5, 1 - q * .7, 0)), .36, tuple(np.array([.62, .78, .56]) * r.uniform(.75, 1.)), .1, licht=7)
             for x, z in ((13.45, -19.5), (13.5, -14.2), (13.55, -12.4), (13.5, -10.7), (13.55, -5.6), (13.6, 1.2), (13.5, 11.2), (13.3, 12.6), (11.3, 12.75), (8.6, 12.8), (6.6, 12.8), (3.4, 12.75), (6.1, -19.5), (11.2, 10.3), (6.0, -12.4), (12.6, 4.75)): farn(s * x + r.gauss(0, .08), .01, z + r.gauss(0, .12), r.uniform(.42, .66), 7, r.randrange(999), .78, (.95, 1, .95)) if r.random() < .85 else tuff(s * x, z, .38, 0, r.randrange(99), 'farnbusch', (.7, .85, .65))
         bewuchs((-5.4, 0, -12.44), (4.0, 0, 0), (0, 2.7, 0), 34, 1, g=.42); bewuchs((2.2, 0, -12.44), (3.2, 0, 0), (0, 2.9, 0), 26, 2, g=.42); bewuchs((5.56, 0, -12.6), (0, 0, -2.9), (0, 2.9, 0), 22, 3, g=.42); bewuchs((-5.56, 0, -15.5), (0, 0, 2.9), (0, 2.9, 0), 22, 4, g=.42)
         for i in range(26): s = r.choice((1, -1)); x, z = r.uniform(1.6, 5.2) * s, r.choice((r.uniform(-19.7, -19.2), r.uniform(-12.95, -12.75))); farn(x, 2.98, z, r.uniform(.5, .75), 8, i, .75, (.9, 1, .85))
