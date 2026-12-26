@@ -11,7 +11,7 @@ import { Zielhilfe } from './zielhilfe.js';
 import { Hud } from './hud.js';
 import { Menue } from './menue.js';
 import { Spiel } from './spiel.js';
-import { gastgeben, beitreten, sauberCode } from './netz.js';
+import { gastgeben, beitreten, sauberCode, eigenerServer } from './netz.js';
 
 const $ = s => document.querySelector(s), einst = einstellungen(), F = globalThis.FH = { einst };
 const menue = new Menue($('#menue'), {
@@ -26,10 +26,11 @@ let buehne, spiel, leitung = null, warteraum = null, wach = null;
 
 /* ---------- Raum ---------- */
 const raumZu = () => { leitung?.schliesse(); leitung = warteraum = null; };
-const link = code => { const u = new URL(location.href); u.search = ''; u.hash = code; return u.href; };
+let lan = null;   // läuft das Spiel über den Server im WLAN, zeigt der Link auf dessen Adresse statt auf localhost
+const link = code => { const u = new URL(lan && /^(localhost|127\.)/.test(location.hostname) ? lan : location.href); u.search = ''; u.hash = code; return u.href; };
 async function eroeffne(o) {
   bereit(); raumZu(); menue.laden(null, 'Raum wird aufgemacht …');
-  try { leitung = await gastgeben(); } catch (e) { menue.laden(1); menue.meldung(e.message); return; }
+  try { leitung = await gastgeben(); lan = (await eigenerServer())?.lan?.[0] || null; } catch (e) { menue.laden(1); menue.meldung(e.message); return; }
   menue.laden(1); const L = leitung; warteraum = { o, gaeste: new Map() }; L.beiAus = t => { if (leitung === L && !spiel.laeuft) { raumZu(); menue.meldung(t); menue.zeige('start'); } };
   L.beiPaket = (von, p) => { if (p?.m === 'moin' && warteraum) { if (p.proto !== PROTO) { L.sende({ m: 'alt' }, { an: von, sicher: true }); return; } warteraum.gaeste.set(von, { name: String(p.name || 'Gast').slice(0, 14) }); zeigeRaum(); } };
   L.beiWeg = von => { if (warteraum?.gaeste.delete(von)) zeigeRaum(); }; L.beiDa = () => {}; zeigeRaum(); menue.zeige('raum');
@@ -43,13 +44,13 @@ async function tritt(code) {
   bereit(); raumZu(); menue.laden(null, `Raum ${code} wird gesucht …`);
   try { leitung = await beitreten(code); } catch (e) { menue.laden(1); menue.meldung(e.message); return; }
   const L = leitung, raus = t => { if (leitung !== L) return; spiel.ende(); raumZu(); steuerung.aus(); menue.laden(1); menue.zeige('start'); menue.meldung(t); };
-  L.beiAus = raus; L.beiWeg = () => {}; const moin = () => L.sende({ m: 'moin', name: einst.name, proto: PROTO }, { sicher: true }); L.beiDa = moin;
+  L.beiAus = raus; L.beiWeg = () => { if (spiel.laeuft) hud.hinweis('Verbindung unterbrochen …', true); }; L.beiDa = () => L.sende({ m: 'moin', name: einst.name, proto: PROTO }, { sicher: true });   // auch nach einer Unterbrechung
   L.beiPaket = (_, p) => {
-    if (p?.m === 'warte') { menue.laden(1); menue.raum({ code, link: link(code), spieler: p.s.map(name => ({ name, ich: name === einst.name })), gastgeber: false }); menue.zeige('raum'); }
+    if (p?.m === 'raum' && spiel.laeuft && spiel.leitung === L) spiel.zurueck(p); else if (spiel.laeuft && p?.m !== 'voll' && p?.m !== 'alt') spiel.vomGastgeber(p);
+    else if (p?.m === 'warte') { menue.laden(1); menue.raum({ code, link: link(code), spieler: p.s.map(name => ({ name, ich: name === einst.name })), gastgeber: false }); menue.zeige('raum'); }
     else if (p?.m === 'raum') { menue.laden(1); spiel.gast({ leitung: L, raum: p }); insSpiel(); }
     else if (p?.m === 'voll') raus('Der Raum ist voll.'); else if (p?.m === 'alt') raus('Ihr habt verschiedene Fassungen des Spiels. Ladet beide die Seite neu.');
   };
-  moin();
 }
 
 /* ---------- Bildschirm ---------- */

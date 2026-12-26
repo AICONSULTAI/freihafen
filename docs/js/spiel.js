@@ -1,7 +1,7 @@
 /* Eine laufende Runde: Eingabe → Zielhilfe → Bewegung → Schuss → Partie (beim Gastgeber) oder Leitung (beim Gast) → Bild und Ton.
    Fremde Figuren kommen bei allen aus dem Puffer, die eigene läuft sofort. */
 import { Vector3 } from 'three';
-import { FIGUR, BEWEGUNG, WAFFEN, GRANATE, REGELN, NETZ_TAKT, TEAMNAMEN, klemme, mische, winkel, vorwaerts } from './konfig.js';
+import { FIGUR, BEWEGUNG, WAFFEN, GRANATE, REGELN, NETZ_TAKT, PROTO, TEAMNAMEN, klemme, mische, winkel, vorwaerts } from './konfig.js';
 import { bewege, trefferFigur } from './physik.js';
 import { Partie } from './partie.js';
 import { Bots } from './ki.js';
@@ -27,9 +27,9 @@ export class Spiel {
     this._raum();
   }
   gast({ leitung, raum }) {
-    this._anfang(raum.modus, leitung); this.ich = raum.ich; this._nimmRaum(raum);
-    leitung.beiPaket = (_, p) => this._vomGastgeber(p);
-  }
+    this._anfang(raum.modus, leitung); this.zurueck(raum); }
+  /* Neue Liste vom Gastgeber. Nach einer Unterbrechung ist man womöglich auf einem anderen Platz. */
+  zurueck(raum) { if (raum.ich !== this.ich) { this.lebt = false; this.startNr = -1; this.totZeit = -9; } this.ich = raum.ich; this._nimmRaum(raum); }
   _anfang(modus, leitung) {
     this.ende(); this.modus = modus; this.leitung = leitung; this.laeuft = true; this.pause = false; this.puffer = new Puffer(); this.stand = null; this.leute = new Map(); this.partie = this.bots = null;
     this.f = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, amBoden: true }; this.blick = this.neig = 0; this.lebt = false; this.startNr = -1; this.zoom = 0; this.stoss = 0; this.rueck = 0; this.ruhig = 0;
@@ -55,7 +55,7 @@ export class Spiel {
   }
   _vomGast(von, p) {
     if (!p || typeof p !== 'object') return; const id = this.gaeste.get(von);
-    if (p.m === 'moin') { if (id === undefined) this._gastDa(von, String(p.name || 'Gast').slice(0, 14)); return; }
+    if (p.m === 'moin') { if (p.proto !== PROTO) this.leitung.sende({ m: 'alt' }, { an: von, sicher: true }); else if (id === undefined) this._gastDa(von, String(p.name || 'Gast').slice(0, 14)); return; }
     if (id === undefined) return;
     if (p.m === 'l' && Array.isArray(p.l)) { const l = p.l; this.partie.lage(id, { x: l[0], y: l[1], z: l[2], vx: l[3], vy: l[4], vz: l[5], blick: l[6], neig: l[7], amBoden: !!(l[8] & 1), sprint: !!(l[8] & 2), zoom: !!(l[8] & 4), waffe: l[9], startNr: l[10] }); }
     else if (p.m === 's') this.partie.schuss(id, p); else if (p.m === 'g') this.partie.granate(id, p); else if (p.m === 'p') this.leitung.sende({ m: 'q', t: p.t }, { an: von });
@@ -74,11 +74,11 @@ export class Spiel {
   }
 
   /* ---------- Gast ---------- */
-  _vomGastgeber(p) {
+  vomGastgeber(p) {
     if (!p || typeof p !== 'object' || !this.laeuft) return;
     if (p.m === 'z') { const s = entpacke(p.z); if (s) this._nimmStand(s); }
     else if (p.m === 'e' && Array.isArray(p.e)) for (const x of p.e) { try { this._ereignis(x); } catch (f) { console.warn('Ereignis', x?.e, f); } }
-    else if (p.m === 'raum') { this.ich = p.ich; this._nimmRaum(p); } else if (p.m === 'q') this.ping = mische(this.ping || performance.now() - p.t, performance.now() - p.t, .3);
+    else if (p.m === 'q') this.ping = mische(this.ping || performance.now() - p.t, performance.now() - p.t, .3);
   }
 
   /* ---------- Gemeinsam ---------- */
