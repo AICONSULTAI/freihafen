@@ -37,7 +37,7 @@ class Zielhilfe { wende({blick,neig,dBlick,dNeig,auge:[x,y,z],ziele:[{id,x,y,z,v
 ```js
 class WaffenAnsicht { constructor(kamera) async lade(hol)  setze(art, sofort) feuer() laden(dauer) wurf() zoom(0..1)
   bild(dt,{tempo,amBoden,sprint,dBlick,dNeig}) muendung(ziel:Vector3) sichtbar(bool) }  // Waffe in der Hand; modell(art) → Object3D (Kopie, Lauf nach -z, Griff im Ursprung) für figuren.js
-class Effekte { constructor(szene,kamera) spur(von,nach,farbe) muendung(pos,dir) einschlag(pos,normale,stoff:'metall'|'beton'|'holz'|'glas'|'schnee'|'erde'|'blatt'|'wasser') treffer(pos,farbe) zerfall(pos,farbe) knall(pos) landung(pos) granate(nr,pos|null) fund(…) bild(dt) }
+class Effekte { constructor(szene,kamera) spur(von,nach,farbe) muendung(pos,dir) einschlag(pos,normale,stoff:'metall'|'beton'|'holz'|'glas'|'schnee'|'erde'|'blatt'|'wasser') treffer(pos,farbe) zerfall(pos,farbe) knall(pos) landung(pos) granate(nr,pos|null) fund(…) bild(dt) leere() stimmung({hell}) }
 ```
 ### `figuren.js`
 ```js
@@ -80,7 +80,7 @@ class Bots { constructor({karte,welt,partie,zufall}) tick(dt) } // bewegt alle S
 class Hud { constructor(wurzel) zeige(bool) bild({leben,panzer,schutz,munition,magazin,reserve,waffe,granaten,zoom,streuung,visier,rest,modus,punkte,ziel,fuehrung,team,radar:{x,z,blick,punkte:[{x,z,farbe,feind}]},ping,fps})
   treffer(zone,tot) schaden(winkelRelativ) abschuss({von,an,vonFarbe,anFarbe,waffe,kopf,ich}) tot({von,farbe,waffe}|null) wieder(sek) rang(zeilen|null,{titel,rest}) hinweis(text,klein) }
 class Menue { constructor(wurzel, rueckruf:{allein(o) eroeffnen(o) beitreten(code) starten() weiter() verlassen() einstellung() anordnen()}) // o = {modus,stufe,anzahl,minuten,welt}
-  zeige('start'|'raum'|'pause'|'aus') raum({code,link,spieler:[{name,farbe,bot,ich}],gastgeber}) laden(0..1|null, text) meldung(text) }
+  zeige('start'|'raum'|'pause'|'aus') raum({code,link,spieler:[{name,farbe,bot,ich}],gastgeber,welt}) laden(0..1|null, text) meldung(text) }
 ```
 ### `buehne.js`
 ```js
@@ -136,6 +136,7 @@ Alles außer `klang` ist wahlfrei, ohne Angabe gelten die Werte des Hafens (`LIC
   bahnen: [{ von:[x0,z0,x1,z1], y, tiefe }],   // Lichtbahnen: Öffnung auf Höhe y, von dort in Richtung des Hauptlichts bis zum Boden (höchstens 6)
   spiegel: { ort:[x,y,z], kasten:[x0,x1,z0,z1] },   // Aufnahmeort der Umgebungsspiegelung und Wände, auf die sie bezogen wird
   lampen: [{ ort:[x,y,z], farbe:[r,g,b], staerke, weite }],   // bis 40; die stärksten in der Nähe beleuchten Figuren und Waffe (die feste Welt hat ihr Licht aus der Lichtkarte)
+  rauch: { hell:[r,g,b] },   // Helligkeit und Farbe von Rauch und Staub, siehe effekte.stimmung()
   voegel: 0|1 }
 ```
 

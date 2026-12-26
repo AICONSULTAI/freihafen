@@ -1,0 +1,30 @@
+<!doctype html><meta charset=utf-8><title>Probe Welten</title><style>body{margin:0;background:#89a}canvas{display:block}</style>
+<!-- Einfacher Betrachter ohne die Bühne des Spiels: probe-welten.html?id=gipfel&ort=x,y,z&blick=0&neig=0[&nur=licht][&hell=.55][&ordner=/werkzeug/.probe/] -->
+<script type=importmap>{"imports":{"three":"/docs/js/extern/three.min.js"}}</script>
+<script type=module>
+import * as T from 'three'; import { GLTFLoader } from '/docs/js/extern/addons/loaders/GLTFLoader.js'; import { MeshoptDecoder } from '/docs/js/extern/addons/libs/meshopt_decoder.module.js';
+const q = new URLSearchParams(location.search), ID = q.get('id') || 'gipfel', W0 = `/docs/welten/${ID}/`, O = q.get('ordner') || W0, z = (n, s) => q.has(n) ? +q.get(n) : s;
+const r = new T.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = z('hell', .55); document.body.append(r.domElement);
+const s = new T.Scene(), k = new T.PerspectiveCamera(z('fov', 62), innerWidth / innerHeight, .08, 900), L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), hol = p => fetch(p).then(a => a.json());
+const [g, licht, karte] = await Promise.all([L.loadAsync(O + 'welt.glb'), hol(O + 'licht.json'), hol(W0 + 'karte.json')]), lm = await new T.TextureLoader().loadAsync(O + 'licht.webp');
+lm.flipY = false; lm.colorSpace = T.SRGBColorSpace; lm.channel = 1; lm.anisotropy = 4;
+const so = new T.Vector3(...karte.sonne), st = karte.stimmung || {}, himmel = new T.Scene(), foto = await new T.TextureLoader().loadAsync(W0 + 'himmel.webp').catch(() => null); if (foto) { foto.colorSpace = T.SRGBColorSpace; foto.wrapS = T.RepeatWrapping; }
+/* himmel.webp: nur obere Hälfte, Bildmitte = Richtung der Sonne, senkrecht v = (Höhe / 90°) ^ .7 */
+const hm = new T.ShaderMaterial({ side: T.BackSide, uniforms: { s: { value: so }, t: { value: foto }, da: { value: foto ? 1 : 0 }, k: { value: (st.himmel ?? 1) } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform vec3 s;uniform sampler2D t;uniform float da,k;varying vec3 p;void main(){vec3 d=normalize(p);float h=asin(clamp(d.y,0.,1.))*.63662,u=(atan(d.x,-d.z)-atan(s.x,-s.z))*.159155+.5;vec3 c=da>.5?textureLod(t,vec2(u,max(pow(h,.7),.003)),0.).rgb*k:mix(vec3(.6,.65,.7),vec3(.2,.3,.5),h);gl_FragColor=vec4(c,1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
+himmel.add(new T.Mesh(new T.SphereGeometry(800, 32, 16), hm)); const env = new T.PMREMGenerator(r).fromScene(himmel, 0, 1, 900).texture; s.add(himmel.children[0]);
+const du = st.dunst || {}; s.fog = new T.FogExp2(new T.Color(...(du.kuehl || [.5, .5, .5])), du.dichte ?? .002);
+const sl = new T.DirectionalLight(new T.Color(...licht.sonne.farbe), licht.sonne.staerke); sl.position.copy(so).multiplyScalar(100); s.add(sl); let n = 0;
+g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material, fern = /_fern$/.test(m.name); m.envMap = env; if (/_(glas|leuchtet)$/.test(m.name)) return; if (fern) { m.envMapIntensity = 1; return; }
+  if (m.fertig) return; m.fertig = 1; m.lightMap = lm; m.lightMapIntensity = licht.skala; for (const t of ['map', 'normalMap', 'roughnessMap']) if (m[t]) m[t].anisotropy = 8;
+  if (/zeichen|schrift/.test(m.name)) { m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -2; }
+  if (/^boden/.test(m.name)) m.roughness = .7;
+  if (q.get('nur') === 'licht') { m.map = null; m.color.set(0x999999); m.vertexColors = false; }
+  m.onBeforeCompile = h => { h.fragmentShader = h.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+   { float hell = dot(texture2D(lightMap, vLightMapUv).rgb * lightMapIntensity, vec3(.33)); float son = smoothstep(1.4, 3.2, hell); reflectedLight.directDiffuse *= 0.; reflectedLight.directSpecular *= son; reflectedLight.indirectSpecular *= clamp(hell * .45, .06, 1.); }`); }; });
+s.add(g.scene); k.position.set(...(q.get('ort') || '0,1.66,0').split(',').map(Number)); k.rotation.set(z('neig', 0), z('blick', 0), 0, 'YXZ'); r.render(s, k);
+window.zeige = (x, y, z, blick, neig = 0, fov = 62) => { k.position.set(x, y, z); k.rotation.set(neig, blick, 0, 'YXZ'); k.fov = fov; k.updateProjectionMatrix(); r.render(s, k); return r.info.render; };
+window.fertig = true;
+</script>

@@ -1,13 +1,14 @@
 # Freihafen
 
-Ego-Shooter im Browser: ein verlassener Containerhafen kurz vor Sonnenuntergang, Kampfroboter statt Menschen, fürs Handy gebaut.
+Ego-Shooter im Browser: verlassene Orte, Kampfroboter statt Menschen, fürs Handy gebaut.
 
 **Spielen:** https://aiconsultai.github.io/freihafen/
 
+- vier Welten: **Freihafen** (Container im Abendlicht), **Gipfelstation** (Seilbahn im Schneetreiben), **Nachtmarkt** (Neon, Regen, enge Gassen), **Palmenhaus** (Dschungel unter Glas)
 - allein gegen Bots in drei Stärken (Landratte, Matrose, Kapitän) oder mit bis zu acht Leuten auf Handys und Laptops, bunt gemischt
 - beitreten über Link, QR-Code oder Raumcode, der Code ist immer vier Ziffern
 - jeder gegen jeden oder zwei Teams, Bots füllen freie Plätze, Nachrücken geht jederzeit
-- vier Waffen: Lotse (Gewehr), Klabauter (Pistole), Breitseite (Schrot, liegt in der Halle und auf dem Ostdach), Leuchtturm (Präzision, liegt am Kai und auf dem Westdach), dazu Granaten, Heilung und Panzer
+- vier Waffen: Lotse (Gewehr), Klabauter (Pistole), Breitseite (Schrot), Leuchtturm (Präzision), die letzten beiden liegen in der Welt aus, dazu Granaten, Heilung und Panzer
 
 ## Steuerung
 
@@ -42,7 +43,9 @@ Aufbau und Schnittstellen stehen in [ARCHITEKTUR.md](ARCHITEKTUR.md).
 npm test                                      # Physik, Regeln, Bots, Zielhilfe, Netz
 node tests/spiel-browser.mjs                  # ganze Runden im Browser, allein und zu zweit (Playwright)
 node tests/netz-browser.mjs                   # Verbindungen mit drei Seiten
-node werkzeug/karte.mjs                       # Karte neu erzeugen, danach werkzeug/hafen.py in Blender
+node tests/handy-browser.mjs                  # der Weg am Handy mit Fingertipps
+node tests/welten-browser.mjs                 # alle Welten laden, wechseln, als Gast nachladen
+node werkzeug/pruefe-karte.mjs gipfel         # Karte einer Welt prüfen, malt die Draufsicht
 ```
 
-Die Welt entsteht in Blender aus `docs/welt/karte.json`, das Licht ist mit Cycles vorgerechnet. Fremde Modelle und Texturen samt Urhebern und Lizenzen stehen in `docs/lizenzen.json` und im Spiel unter Einstellungen → Mitwirkende.
+Jede Welt beginnt mit einer Karte (`werkzeug/karte*.mjs` → `karte.json`), daraus baut Blender Netz und Licht (`werkzeug/<welt>.py`, Baukasten `weltbau.py`). Wie eine neue Welt entsteht, steht in ARCHITEKTUR.md unter „Welten“. Fremde Modelle und Texturen samt Urhebern und Lizenzen stehen in `docs/lizenzen.json` und im Spiel unter Einstellungen → Mitwirkende.

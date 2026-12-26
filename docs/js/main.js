@@ -23,7 +23,7 @@ const menue = new Menue($('#menue'), {
   anordnen: () => { menue.zeige('aus'); steuerung.bearbeite(() => menue.zeige(spiel.laeuft ? 'pause' : 'start')); },
 });
 const klang = new Klang(), steuerung = new Steuerung($('#steuerung'), einst), hud = new Hud($('#hud')), blick = { z: 0 };
-let buehne, spiel, waffen, leitung = null, warteraum = null, wach = null;
+let buehne, spiel, waffen, effekte, leitung = null, warteraum = null, wach = null;
 
 /* ---------- Welt ---------- */
 /* Lädt eine Welt und tauscht sie aus. Wer während des Ladens eine andere verlangt, bekommt die letzte. leise: ohne Ladebalken, im Wartezimmer */
@@ -31,7 +31,7 @@ let da = null, laedt = null;
 async function nimmWelt(id, leise = false) {
   const w = weltVon(id); while (laedt) { if (!leise) menue.laden(null, w.laden); await laedt.catch(() => {}); } if (da === w.id) { menue.laden(1); return true; }
   const zeige = a => { if (!leise) menue.laden(a, w.laden); }; zeige(0);
-  laedt = (async () => { const r = await fetch(weltOrt(w, 'karte.json')); if (!r.ok) throw new Error('karte.json ' + r.status); const karte = await r.json(), welt = new Welt(karte); await buehne.lade(karte, w, zeige); buehne.funde(karte.fundorte, a => waffen.modell(a)); spiel?.neueWelt(karte, welt); Object.assign(F, { karte, welt }); da = w.id; blick.z = 0; })();
+  laedt = (async () => { const r = await fetch(weltOrt(w, 'karte.json')); if (!r.ok) throw new Error('karte.json ' + r.status); const karte = await r.json(), welt = new Welt(karte); await buehne.lade(karte, w, zeige); buehne.funde(karte.fundorte, a => waffen.modell(a)); effekte.leere?.(); effekte.stimmung?.(karte.stimmung?.rauch || {}); spiel?.neueWelt(karte, welt); Object.assign(F, { karte, welt }); da = w.id; blick.z = 0; })();
   try { await laedt; return true; } catch (e) { console.error(e); menue.meldung(`„${w.name}“ konnte nicht geladen werden. Prüfe die Verbindung und versuch es noch einmal.`); return false; } finally { laedt = null; if (!leise) menue.laden(1); }
 }
 
@@ -47,7 +47,7 @@ async function eroeffne(o) {
   L.beiWeg = von => { if (warteraum?.gaeste.delete(von)) zeigeRaum(); }; L.beiDa = () => {}; zeigeRaum(); menue.zeige('raum');
 }
 function zeigeRaum() {
-  if (!warteraum) return; const s = [{ name: einst.name, ich: true }, ...warteraum.gaeste.values()]; menue.raum({ code: leitung.code, link: link(leitung.code), spieler: s, gastgeber: true });
+  if (!warteraum) return; const s = [{ name: einst.name, ich: true }, ...warteraum.gaeste.values()]; menue.raum({ code: leitung.code, link: link(leitung.code), spieler: s, gastgeber: true, welt: da });
   leitung.sende({ m: 'warte', welt: da, s: s.map(p => p.name) }, { sicher: true });
 }
 function starte() { const w = warteraum; if (!w) return; warteraum = null; spiel.gastgeber({ ...w.o, name: einst.name, leitung, gaeste: w.gaeste }); insSpiel(); }
@@ -60,7 +60,7 @@ async function tritt(code) {
     /* Der Gastgeber spielt woanders: erst laden, dann neu anmelden. Er schickt daraufhin den frischen Stand. */
     if (p?.welt && p.welt !== da && p.m !== 'warte') { if (spiel.laeuft) spiel.ende(); nimmWelt(p.welt).then(gut => { if (leitung !== L) return; if (gut && da === weltVon(p.welt).id) moin(); else raus('Die Welt konnte nicht geladen werden.'); }); return; }
     if (p?.m === 'raum' && spiel.laeuft && spiel.leitung === L) spiel.zurueck(p); else if (spiel.laeuft && p?.m !== 'voll' && p?.m !== 'alt') spiel.vomGastgeber(p);
-    else if (p?.m === 'warte') { menue.laden(1); menue.raum({ code, link: link(code), spieler: p.s.map(name => ({ name, ich: name === einst.name })), gastgeber: false }); menue.zeige('raum'); if (p.welt !== da) nimmWelt(p.welt, true); }
+    else if (p?.m === 'warte') { menue.laden(1); menue.raum({ code, link: link(code), spieler: p.s.map(name => ({ name, ich: name === einst.name })), gastgeber: false, welt: p.welt }); menue.zeige('raum'); if (p.welt !== da) nimmWelt(p.welt, true); }
     else if (p?.m === 'raum') { menue.laden(1); spiel.gast({ leitung: L, raum: p }); insSpiel(); }
     else if (p?.m === 'voll') raus('Der Raum ist voll.'); else if (p?.m === 'alt') raus('Ihr habt verschiedene Fassungen des Spiels. Ladet beide die Seite neu.');
   };
@@ -92,7 +92,7 @@ function rundflug(dt) {
 
 async function los() {
   const code = sauberCode(location.hash), erste = weltVon(menue.o?.welt); menue.laden(0, erste.laden); buehne = new Buehne($('#leinwand'), einst); waffen = new WaffenAnsicht(buehne.kamera);
-  const figuren = new Figuren(buehne.szene), effekte = new Effekte(buehne.szene, buehne.kamera); await waffen.lade(buehne.hol); await figuren.lade(buehne.hol, a => waffen.modell(a));
+  const figuren = new Figuren(buehne.szene); effekte = new Effekte(buehne.szene, buehne.kamera); await waffen.lade(buehne.hol); await figuren.lade(buehne.hol, a => waffen.modell(a));
   if (!await nimmWelt(erste.id) && !await nimmWelt('hafen')) throw new Error('keine Welt');
   const { karte, welt } = F; figuren.boden = (x, z, y) => spiel.welt.boden(x, z, y);
   spiel = new Spiel({ buehne, karte, welt, waffen, figuren, effekte, klang, hud, steuerung, hilfe: new Zielhilfe(), einst }); spiel.neueWelt(karte, welt);
