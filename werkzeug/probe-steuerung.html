@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>Probe Steuerung</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="../docs/css/steuerung.css">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;background:radial-gradient(90% 120% at 70% 20%,#d9a066,#7a5a54 38%,#22394a 72%,#0e1c27)}
+pre{position:fixed;left:50%;top:56px;transform:translateX(-50%);margin:0;color:#fff;font:11px/1.35 ui-monospace,monospace;text-shadow:0 1px 2px #000;pointer-events:none}
+.zone{position:fixed;border:1px dashed #fff8;color:#fffb;font:11px system-ui;display:grid;place-items:center;box-sizing:border-box}
+</style>
+<!-- Platz der Anzeige, siehe hud.js. ?anordnen öffnet die Bearbeitung, ?leer lässt die Flächen weg -->
+<div class="zone" style="left:12px;top:12px;width:110px;height:110px;border-radius:50%">Radar</div>
+<div class="zone" style="left:50%;top:8px;width:150px;height:42px;margin-left:-75px">Uhr, Punkte</div>
+<div class="zone" style="right:10px;top:8px;width:190px;height:78px">Abschüsse</div>
+<div class="zone" style="right:50%;bottom:12px;width:140px;height:30px">Leben</div>
+<div id="w"></div><pre></pre>
+<script type="module">
+import { Steuerung } from '../docs/js/steuerung.js'; import { STANDARD, WAFFEN } from '../docs/js/konfig.js';
+const q = new URLSearchParams(location.search), einst = window.einst = { ...STANDARD }; for (const [k, v] of q) if (k in STANDARD) einst[k] = JSON.parse(v);
+if (q.has('leer')) document.querySelectorAll('.zone').forEach(z => z.remove());
+const S = window.S = new Steuerung(document.getElementById('w'), einst), aus = document.querySelector('pre'), summe = window.summe = { b: 0, n: 0, springen: 0, nachladen: 0, granate: 0, wechsel: 0, pause: 0 };
+const w = ['gewehr', q.get('waffe') || 'praezision']; let platz = 0, mun = [30, WAFFEN[w[1]].magazin], granaten = 2, laedt = false, vorher = performance.now(), schuss = 0;
+S.an(); if (q.has('anordnen')) S.bearbeite(() => { window.fertig = true; });
+(function bild(jetzt) {
+  requestAnimationFrame(bild); const dt = Math.min(.1, Math.max(0, (jetzt - vorher) / 1000)); vorher = jetzt; if (window.halt) return;
+  const e = window.e = S.lese(dt); summe.b += e.dBlick; summe.n += e.dNeig; for (const k of ['springen', 'nachladen', 'granate', 'wechsel', 'pause']) if (e[k]) summe[k]++;
+  if (e.wechsel) platz = 1 - platz; if (e.granate) granaten = Math.max(0, granaten - 1);
+  const W = WAFFEN[w[platz]]; if (e.nachladen && laedt === false) laedt = 0; if (laedt !== false && (laedt += dt / W.laden) >= 1) { laedt = false; mun[platz] = W.magazin; }
+  if (e.feuer && laedt === false && jetzt - schuss > W.takt * 1000 && mun[platz]) { schuss = jetzt; mun[platz]--; }
+  S.zeige({ waffen: w, platz, granaten, laedt, munition: mun[platz], magazin: W.magazin });
+  aus.textContent = `${e.art}  vor ${e.vor.toFixed(2)}  seit ${e.seit.toFixed(2)}${e.sprint ? '  SPRINT' : ''}\nblick ${(summe.b * 57.3).toFixed(1)}°  neig ${(summe.n * 57.3).toFixed(1)}°\n${['feuer', 'zoom', 'tabelle'].filter(k => e[k]).join(' ') || '–'}\n${Object.entries(summe).slice(2).map(([k, v]) => k + ' ' + v).join('  ')}`;
+})(vorher);
+</script></html>

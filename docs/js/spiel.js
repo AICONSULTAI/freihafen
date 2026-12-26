@@ -95,7 +95,7 @@ export class Spiel {
     const da = new Set(); for (const g of s.g) { da.add(g.nr); this.effekte.granate(g.nr, g); } for (const nr of this.granatenDa || []) if (!da.has(nr)) this.effekte.granate(nr, null); this.granatenDa = da;
   }
   _start(e) {
-    Object.assign(this.f, { x: e.x, y: e.y, z: e.z, vx: 0, vy: 0, vz: 0, amBoden: true }); this.blick = e.blick; this.neig = 0; this.lebt = true; this.startNr = e.nr; this.tod = null; this.zoom = 0; this.rueck = 0; this._ausruesten(); this.hud.tot(null); this.waffen.sichtbar(true); this.klang.ich('start');
+    Object.assign(this.f, { x: e.x, y: e.y, z: e.z, vx: 0, vy: 0, vz: 0, amBoden: true }); this.blick = e.blick; this.neig = 0; this.lebt = true; this.startNr = e.nr; this.tod = null; this.zoom = 0; this.rueck = 0; this.hilfe.vergiss?.(); this._ausruesten(); this.hud.tot(null); this.waffen.sichtbar(true); this.klang.ich('start');
   }
   _ereignis(x) {
     const eigen = x.id === this.ich, F = this.fremd.get(x.id);
@@ -240,7 +240,7 @@ export class Spiel {
     const andere = s.s.filter(p => p.id !== this.ich).reduce((m, p) => Math.max(m, p.punkte), 0);
     this.hud.bild({ leben: this.lebt ? ich.leben : 0, panzer: ich.panzer, schutz: ich.schutz, munition: h.mag, magazin: w.magazin, reserve: h.res, waffe: h.art, laedt: this.laedtBis ? 1 - (this.laedtBis - this.zeit) / w.laden : 0, granaten: this.granaten, zoom: this.zoom, streuung: this.streuung(), visier: !!this.visier && this.lebt, lebt: this.lebt,
       rest: s.rest, modus: this.modus, punkte: teams ? s.team[mein?.team ?? 0] : ich.punkte, fuehrung: teams ? s.team[1 - (mein?.team ?? 0)] : andere, ziel: REGELN[this.modus].ziel, team: mein?.team, radar: { x: f.x, z: f.z, blick: this.blick, punkte }, ping: this.partie ? 0 : Math.round(this.ping), fps: this.einst.fps ? this.fps : 0 });
-    this.steuerung.zeige({ waffen: this.tasche.map(t => t.art), platz: this.platz, granaten: this.granaten, laedt: !!this.laedtBis, munition: h.mag, magazin: w.magazin });
+    this.steuerung.zeige({ waffen: this.tasche.map(t => t.art), platz: this.platz, granaten: this.granaten, laedt: this.laedtBis ? Math.max(.01, 1 - (this.laedtBis - this.zeit) / w.laden) : 0, munition: h.mag, magazin: w.magazin });
     if (!this.lebt && !this.fertig) this.hud.wieder(Math.max(0, ich.wiederIn || 0));
     if (this.fertig || e.tabelle) this.hud.rang(this.rangliste(), { titel: this.fertig ? this._sieger() : REGELN[this.modus].name, rest: this.fertig ? s.rest : null, team: teams ? s.team : null }); else if (this.tabelleAn) this.hud.rang(null); this.tabelleAn = !!(this.fertig || e.tabelle);
   }

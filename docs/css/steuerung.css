@@ -1,0 +1,92 @@
+/* Knöpfe und Stick. Innerhalb eines Knopfs ist 1em = seine Höhe, darum wächst alles mit.
+   Das Milchglas ist gemalt: backdrop-filter über der laufenden 3D-Leinwand kostet auf Handys zu viele Bilder. */
+.steuerung { --deckung: .8; --feuer: #ff7a1a; --hell: #f5f8fa; position: fixed; inset: 0; overflow: hidden; visibility: hidden; color: var(--hell); touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.steuerung.st-an, .steuerung.st-bau { visibility: visible; }
+.steuerung > * { position: absolute; left: 0; top: 0; pointer-events: none; }
+.steuerung svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.steuerung .voll { fill: currentColor; stroke: none; }
+.st-fuehler { visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+.steuerung:not([data-art=touch]):not(.st-bau) > * { visibility: hidden; }
+
+/* ---- Knöpfe ---- */
+.st-knopf { opacity: calc(.2 + .8 * var(--deckung)); contain: layout style; will-change: transform; }
+.st-glas { position: absolute; inset: 0; border-radius: .5em; display: grid; place-items: center; transition: transform .16s cubic-bezier(.3, 1.6, .5, 1), background-color .18s, color .18s;
+  background: radial-gradient(120% 90% at 50% -8%, rgb(255 255 255 / .26), rgb(255 255 255 / .05) 46%, transparent 70%) rgb(14 26 36 / .5);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .46), inset 0 -.12em .22em rgb(255 255 255 / .07), 0 .04em .16em rgb(0 0 0 / .34); }
+.st-glas > svg { width: .55em; height: .55em; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / .45)); }
+/* Druck: sofort eingedrückt und hell, dazu ein Ring, der nach außen läuft */
+.st-knopf::after { content: ''; position: absolute; inset: 0; border-radius: .5em; border: 2px solid currentColor; opacity: 0; }
+.st-feuer { opacity: calc(.45 + .55 * var(--deckung)); }
+.st-knopf.druck { opacity: 1; }
+.st-knopf.druck .st-glas { transform: scale(.9); background-color: rgb(245 248 250 / .88); color: #0c1a24; transition-duration: 0s; }
+.st-knopf.druck::after { animation: st-welle .34s ease-out; }
+@keyframes st-welle { from { opacity: .9; transform: scale(.95); } to { opacity: 0; transform: scale(1.38); } }
+
+.st-feuer::after, .st-feuer2::after { border-color: var(--feuer); }
+.st-feuer .st-glas { background: radial-gradient(110% 85% at 50% -4%, rgb(255 226 196 / .55), rgb(255 160 80 / .12) 48%, transparent 72%) rgb(255 122 26 / .9);
+  box-shadow: inset 0 0 0 2px rgb(255 214 178 / .85), inset 0 0 0 .075em rgb(120 44 0 / .22), 0 .05em .22em rgb(70 24 0 / .45); }
+.st-feuer.druck .st-glas, .st-feuer2.druck .st-glas { background-color: #ff7a1a; color: #fff; box-shadow: inset 0 0 0 2.5px #fff, 0 0 .34em rgb(255 122 26 / .85); }
+.st-feuer2 .st-glas { color: #ffa25c; box-shadow: inset 0 0 0 2px var(--feuer), 0 .04em .16em rgb(0 0 0 / .34); }
+.st-feuer .st-glas > svg { width: .5em; height: .5em; }
+
+.st-zoom.st-gesetzt:not(.druck) .st-glas { background-color: rgb(245 248 250 / .8); color: #0c1a24; }
+.st-matt:not(.druck) .st-glas > svg { opacity: .5; }
+
+.st-lauf { position: absolute; inset: 0; transform: rotate(-90deg); opacity: 0; transition: opacity .15s; }
+.steuerung .st-lauf { stroke: var(--feuer); stroke-width: 3.2; stroke-dasharray: 100; }
+.st-laedt .st-lauf { opacity: 1; }
+.st-kreist .st-lauf { stroke-dasharray: 30 70; animation: st-dreh .8s linear infinite; }
+@keyframes st-dreh { to { transform: rotate(270deg); } }
+.st-nachladen.st-knapp:not(.st-laedt):not(.druck) .st-glas { color: #ffb27a; box-shadow: inset 0 0 0 2px var(--feuer), 0 0 .3em rgb(255 122 26 / .5); }
+
+.st-zahl { position: absolute; right: -.06em; top: -.06em; min-width: 1.5em; font: 700 max(12px, .24em)/1.5 Sofia, system-ui, sans-serif; text-align: center; border-radius: 1em; background: var(--hell); color: #0c1a24; box-shadow: 0 1px 3px rgb(0 0 0 / .4); }
+.st-matt .st-zahl { background: rgb(245 248 250 / .4); }
+
+/* Waffen: oben die in der Hand mit Schuss im Magazin, unten die andere */
+.st-wechsel .st-glas { border-radius: .22em; overflow: hidden; display: block; }
+.st-wechsel::after { border-radius: .22em; }
+.st-w1, .st-w2 { position: absolute; left: .11em; right: .11em; display: flex; align-items: center; justify-content: space-between; }
+.st-w1 { top: .1em; height: .44em; } .st-w2 { bottom: .09em; height: .24em; opacity: .62; }
+.st-w1 span svg { width: .83em; height: .32em; } .st-w2 span svg { width: .55em; height: .21em; } .st-w2 > svg { width: .22em; height: .22em; stroke-width: 2.2; }
+.st-w1 b { font: 700 .33em/1 Sofia, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.st-fuell { position: absolute; left: .11em; right: .11em; top: .575em; height: 2px; border-radius: 1px; background: currentColor; transform-origin: 0 50%; transition: transform .12s; }
+.st-wechsel.st-knapp .st-w1 b { color: #ff9a4d; } .st-wechsel.st-knapp .st-fuell { background: var(--feuer); }
+.st-neu .st-w1 { animation: st-rein .22s ease-out; }
+@keyframes st-rein { from { transform: translateY(.4em); opacity: 0; } }
+
+.st-pause .st-glas, .st-tabelle .st-glas { inset: .08em; }
+.st-pause .st-glas > svg, .st-tabelle .st-glas > svg { width: .5em; height: .5em; stroke-width: 2.2; }
+
+/* ---- Stick ---- */
+.st-stick, .st-knauf, .st-riegel { opacity: calc(var(--deckung) * .55); transition: opacity .2s; will-change: transform; }
+.steuerung:not(.st-laeuft) > :is(.st-stick, .st-knauf) { transition: opacity .2s, transform .16s ease-out; }
+.st-laeuft > :is(.st-stick, .st-knauf), .st-auto > :is(.st-stick, .st-knauf) { opacity: max(var(--deckung), .5); transition: opacity .06s; }
+.st-ring { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgb(14 26 36 / .1) 40%, rgb(14 26 36 / .42)); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .5), 0 0 .1em rgb(0 0 0 / .25); }
+.st-ring svg { position: absolute; left: 50%; top: .035em; width: .2em; height: .2em; margin-left: -.1em; opacity: .75; stroke-width: 2.4; }
+.st-knauf i { position: absolute; width: .44em; height: .44em; margin: -.22em; border-radius: 50%; background: radial-gradient(circle at 50% 22%, #fff, rgb(214 224 232 / .92) 60%, rgb(170 186 198 / .92)); box-shadow: 0 .03em .1em rgb(0 0 0 / .4), inset 0 0 0 1px rgb(255 255 255 / .8); }
+.st-sprint .st-ring { box-shadow: inset 0 0 0 2.5px var(--feuer), 0 0 .16em rgb(255 122 26 / .5); }
+.st-sprint .st-ring svg { color: var(--feuer); opacity: 1; }
+.steuerung > .st-riegel { opacity: 0; transition: opacity .12s; }
+.st-riegel svg { position: absolute; width: .3em; height: .3em; margin: -.15em; padding: .055em; box-sizing: border-box; border-radius: 50%; background: rgb(14 26 36 / .6); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .6); stroke-width: 2.4; transition: transform .12s, background-color .12s; }
+.st-hoch > .st-riegel, .st-auto > .st-riegel { opacity: 1; }
+.st-schloss > .st-riegel svg { background: var(--feuer); box-shadow: inset 0 0 0 1.5px #fff; transform: scale(1.18); }
+.st-schloss.st-laeuft > .st-knauf { opacity: .35; }
+
+/* ---- Anordnen ---- */
+.steuerung.st-bau { z-index: 80; background: linear-gradient(rgb(255 255 255 / .05) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, rgb(255 255 255 / .05) 1px, transparent 1px) 0 0 / 24px 24px, rgb(7 20 29 / .82); }
+.st-bau > .st-stick, .st-bau > .st-knauf { opacity: .85; }
+.st-bau .st-wahl { opacity: 1; }
+.st-bau .st-wahl::before { content: ''; position: absolute; inset: -6px; border-radius: 1em; border: 2px dashed var(--hell); }
+.st-bau .st-wechsel.st-wahl::before { border-radius: .3em; }
+.st-bau .st-eng .st-glas { box-shadow: inset 0 0 0 2.5px #ff4b52; }
+.st-tafel { position: fixed; z-index: 81; left: 50%; top: 34%; transform: translate(-50%, -50%); width: 252px; box-sizing: border-box; padding: 12px 14px 14px; border-radius: 14px; color: #f5f8fa; background: rgb(12 26 36 / .94); box-shadow: 0 0 0 1px rgb(255 255 255 / .16), 0 10px 30px rgb(0 0 0 / .4); font: 500 14px/1.35 Sofia, system-ui, sans-serif; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.st-tafel.st-blass { opacity: .16; pointer-events: none; }
+.st-tafel p { margin: 0 0 6px; cursor: move; touch-action: none; } .st-tafel p b { display: block; font-size: 16px; } .st-tafel p span { opacity: .78; }
+.st-tafel label { display: flex; align-items: center; gap: 10px; height: 40px; } .st-tafel label i { font-style: normal; } .st-tafel output { width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+.st-tafel input { flex: 1; min-width: 0; height: 40px; margin: 0; accent-color: #ff7a1a; background: none; } .st-tafel input:disabled { opacity: .35; }
+.st-tafel div { display: flex; gap: 8px; margin-top: 4px; }
+.st-tafel button { flex: 1; height: 44px; border: 0; border-radius: 10px; font: inherit; font-weight: 650; color: inherit; background: rgb(255 255 255 / .14); } .st-tafel button:active { background: rgb(255 255 255 / .3); }
+.st-tafel .st-ja { background: #ff7a1a; color: #1a0d02; } .st-tafel button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) { .st-knopf::after, .st-neu .st-w1 { animation: none !important; } }
