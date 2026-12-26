@@ -274,7 +274,7 @@ def felswand():
     Z.ab = 'mitte'; x = stuetz(-32, 32, [], .95); v = np.linspace(0, 1, 11); h = np.interp(x, [-32, -25, -19, -12.6, -6, 0, 6, 12.6, 19, 25, 32], [6.5, 8, 8.4, 9.8, 9, 8.8, 9.4, 10.4, 9, 8, 6.5]); X, V = np.meshgrid(x, v); Y = V * h[None] - .1
     def flaeche(okt, rauh): p = np.stack([X, Y * 1.0, 0 * X], -1); n = rau(p, .32, 5, okt) - .5; b = rau(p * [.55, 1.9, 1], .5, 6, 2) - .5; k = np.abs(rau(p * [1.5, .5, 1], .35, 12, 2) - .5); return 21.32 + V * 1.25 - n * 1.9 * rauh * (.35 + .65 * np.clip(V * 4, 0, 1)) + b * .9 * rauh - .5 * np.clip(.16 - k, 0, 1) * 4 * rauh
     zf = np.maximum(flaeche(4, 1.), 20.98 + .0 * V); P = np.stack([X, Y, zf], -1); netz('fels', P, dichte=9, uv=np.stack([X / 4.2, -Y / 4.2], -1), wende=True)
-    zs = np.maximum(flaeche(1, .8), 21.02); S_ = np.stack([X, Y, zs], -1); N = -np.cross(np.gradient(S_, axis=1), np.gradient(S_, axis=0)); N /= np.linalg.norm(N, axis=-1, keepdims=True); k = rau(np.stack([X, Y * 2.2, 0 * X], -1), .42, 15, 3); t = np.clip((N[..., 1] - .06 + (k - .56) * 2.4) * .8, -.3, .32) + np.clip((V - .9) * 6, 0, .5); S_ = S_ + N * t[..., None] * .8; S_[..., 1] += t * .3; S_[..., 2] = np.maximum(S_[..., 2], 20.9); netz('schnee', S_, dichte=8, wende=True, maske=(np.maximum(np.maximum(t[1:, 1:], t[:-1, :-1]), np.maximum(t[1:, :-1], t[:-1, 1:])) > -.05))
+    zs = np.maximum(flaeche(1, .8), 21.02); S_ = np.stack([X, Y, zs], -1); N = -np.cross(np.gradient(S_, axis=1), np.gradient(S_, axis=0)); N /= np.linalg.norm(N, axis=-1, keepdims=True); k = rau(np.stack([X, Y * 2.2, 0 * X], -1), .42, 15, 3); t = np.clip((N[..., 1] - .06 + (k - .56) * 2.4) * .8, -.3, .32) + np.clip((V - .9) * 6, 0, .5); S_ = S_ + N * t[..., None] * .8; S_[..., 1] += t * .3; S_[..., 2] = np.maximum(S_[..., 2], 20.9); netz('schnee', S_, dichte=8, wende=True, maske=(np.maximum(np.maximum(t[1:, 1:], t[:-1, :-1]), np.maximum(t[1:, :-1], t[:-1, 1:])) > -.24))
     for a, b in ((-31, -21.5), (-19.5, -11), (-10, -1), (1, 10), (11, 18), (22, 31)): wehe((a, 21.15), (b, 21.15), .55, 1.0, -1)
 H_N = ([0, .6, 1.6, 3.5, 7, 14, 28, 55, 100, 200], [0, -.12, -1.1, -4., -9.5, -17, -27, -40, -56, -82]); H_S = ([0, 3, 8, 16, 30, 48, 80, 120, 200], [7.6, 9.2, 11, 15, 24, 33, 22, -8, -70]); H_W = ([0, 3, 8, 16, 30, 55, 100, 200], [1.6, 2.6, 1.4, -2.4, -10, -23, -44, -84])
 def hang(x, z, d, nx, nz):
@@ -368,7 +368,8 @@ def stufen(k, stoff, wange, ton, tw, kante=None, n=14, offen=False):
     platte(wange, (a, 0, B), (0, 0, -2 * B), (0, H, 0), tw, dichte=6)
 
 # ---------------------------------------------------------------- Lampen
-def birne(x, y, z, r=.06, h=None, n=6): drehkoerper('lampe_leuchtet', [(.004, y - (h or r)), (r * .8, y - (h or r) * .6), (r, y), (r * .7, y + (h or r) * .7), (.004, y + (h or r))], n)
+def birne(x, y, z, r=.06, h=None, n=6):
+    with ort(x, y, z): h = h or r; drehkoerper('lampe_leuchtet', [(.004, -h), (r * .8, -h * .6), (r, 0), (r * .7, h * .7), (.004, h)], n)
 def leuchte(l):
     (x, y, z), s = l['ort'], l['staerke']
     if abs(y - 3.55) < .01: return
@@ -389,8 +390,9 @@ def laterne(k):
     H = k['h']; drehkoerper('lack', [(.16, 0), (.15, .28), (.075, .36), (.06, 3.18), (.09, 3.22), (.16, 3.28)], 8, DUNKEL, 7); drehkoerper('lampe_leuchtet', [(.10, 3.32), (.15, 3.40), (.16, 3.66), (.11, 3.74)], 8)
     for i in range(4): w = i * math.pi / 2 + .4; stab('lack', (.165 * math.cos(w), 3.28, .165 * math.sin(w)), (.14 * math.cos(w), 3.78, .14 * math.sin(w)), .012, DUNKEL, 4, 4)
     drehkoerper('lack', [(.25, 3.74), (.20, 3.80), (.05, 3.92), (.02, 3.98)], 8, DUNKEL, 7); drehkoerper('schnee', [(.245, 3.755), (.235, 3.84), (.13, 3.95), (.004, 4.0)], 8, dichte=12); drehkoerper('schnee', [(.52, -.03), (.34, .06), (.15, .17), (.05, .2)], 9, dichte=9)
-    if k['x'] < -20 and k['z'] < 0:
-        for i, n in enumerate(('weg1', 'weg2', 'weg3')): y = 2.62 - i * .23; O, U = ((-.02, y, .10), (1.0, 0, 0)); schild(n, O, U, (0, .2, 0), dichte=8); platte('lack', (.98, y, .095), (-1.0, 0, 0), (0, .2, 0), (.13, .12, .11), dichte=4)
+    if k['x'] < -11 and k['z'] > 10:                         # Wegweiser im Durchgang zum Südhof, nach Norden gewandt
+        with ort(dreh=math.pi):
+            for i, n in enumerate(('weg1', 'weg2', 'weg3')): y = 2.62 - i * .23; schild(n, (-.02, y, .10), (1.0, 0, 0), (0, .2, 0), dichte=8); platte('holz', (.98, y, .095), (-1.0, 0, 0), (0, .2, 0), BALKEN, dichte=5)
     if abs(k['x']) < 9 and k['z'] < -15: schild('absturz', (-.36, 1.75, .19), (.72, 0, 0), (0, .48, 0), dichte=12); platte('lack', (.36, 1.75, .185), (-.72, 0, 0), (0, .48, 0), STAHL, dichte=4)
 
 # ---------------------------------------------------------------- Halle mit Umlenkrad
@@ -829,5 +831,4 @@ MODELLE.update(werkbank=dict(q='9634d6a8', n=3600, dreh=0, feld=(0, 0, 768), l=1
 # Blaue Stunde: Himmel tiefblau, tief im Nordnordwesten ein weicher rosa Streifen
 LICHT.update(sonne=.42, farbe=(1., .52, .46), winkel=26., himmel=.62, zenit=(.105, .185, .46), horizont=(.19, .24, .42), glut=(.62, .27, .22), boden=(.55, .60, .68), bodenhoehe=-90., abprall=5)
 EXTRA_LIZENZEN.append(dict(datei='welten/gipfel/himmel.webp', titel='EveningSkyHDRI022B', urheber='ambientCG (Lennart Demes)', url='https://ambientcg.com/view?id=EveningSkyHDRI022B', lizenz='CC0 1.0', geaendert='Grundton neu gerechnet, Wolken angehoben und verfeinert, umgerechnet'))
-if ORT.ziel != ORT.welt: weltbau.lizenzen = lambda: None                     # Probelauf mit --ziel: docs/ bleibt unberührt
 if __name__ == '__main__': fertige(baue)

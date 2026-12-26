@@ -88,6 +88,14 @@
   "geaendert": "Maße angepasst, vereinfacht, Texturen verkleinert"
  },
  {
+  "datei": "welten/gipfel/himmel.webp",
+  "titel": "EveningSkyHDRI022B",
+  "urheber": "ambientCG (Lennart Demes)",
+  "url": "https://ambientcg.com/view?id=EveningSkyHDRI022B",
+  "lizenz": "CC0 1.0",
+  "geaendert": "Grundton neu gerechnet, Wolken angehoben und verfeinert, umgerechnet"
+ },
+ {
   "datei": "welt/himmel.webp",
   "titel": "Evening Sky HDRI 037B",
   "urheber": "ambientCG",
