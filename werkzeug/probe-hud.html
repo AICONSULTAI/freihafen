@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- Alle Zustände von Menü und Anzeige ohne Spiel dahinter.  werkzeug/probe-hud.html?z=start|einladung|raum|gast|pause|einstellungen&blatt=Knöpfe|laden|warten|meldung
+     z=spiel|schrot|rohr|knapp|teams|tot|rang|ende|teamende, links=1 für Linkshänder. Ohne „z“ stehen alle zur Auswahl. -->
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Probe: Menü und Anzeige</title>
+<link rel="stylesheet" href="../docs/css/stil.css"><link rel="stylesheet" href="../docs/css/steuerung.css">
+<script type="importmap">{ "imports": { "three": "../docs/js/extern/three.min.js" } }</script>
+<style>#leinwand { background: radial-gradient(circle at 63% 47%, #fff3cf 0 1.5%, #ffcf86 5%, transparent 32%), linear-gradient(#33506b, #b97a5c 38%, #f0a860 49%, #6d5a4c 49.4%, #3d3a38 70%, #2a2b2c); } nav { position: absolute; z-index: 9; bottom: 4px; right: 4px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 45%; font-size: 14px; }</style>
+</head>
+<body>
+<div id="leinwand"></div><div id="hud" hidden></div><div id="steuerung"></div><main id="menue"></main>
+<div id="hochformat"><svg viewBox="0 0 120 120"><path class="bogen" d="M92 28a45 45 0 0 1 10 46m0 0l-9-7m9 7l7-9"/><g class="handy"><rect x="40" y="20" width="40" height="76" rx="6"/><path d="M55 88h10"/></g></svg><p>Dreh dein Handy</p></div>
+<script type="module">
+import { FARBEN, TEAMFARBEN, einstellungen, merke } from '../docs/js/konfig.js'; import { Hud } from '../docs/js/hud.js'; import { Menue } from '../docs/js/menue.js'; import { Steuerung } from '../docs/js/steuerung.js';
+const P = new URLSearchParams(location.search), z = P.get('z'), $ = s => document.querySelector(s), warte = ms => new Promise(r => setTimeout(r, ms)); globalThis.gerufen = [];
+merke({ name: 'Hinnerk', links: P.has('links') });
+const hud = new Hud($('#hud')), menue = new Menue($('#menue'), Object.fromEntries(['allein', 'eroeffnen', 'beitreten', 'starten', 'weiter', 'verlassen', 'einstellung', 'anordnen'].map(k => [k, (...a) => { gerufen.push([k, ...a]); console.log(k, ...a); }])));
+const steuerung = new Steuerung($('#steuerung'), einstellungen()); Object.assign(globalThis, { hud, menue, steuerung });
+const LEUTE = ['Hinnerk', 'Klaas-Hinnerk W', 'Frauke', 'Jette', 'Momme', 'Swantje', 'Tjark', 'Fiete'];
+const zeilen = (n, teams) => LEUTE.slice(0, n).map((name, i) => ({ name, farbe: teams ? TEAMFARBEN[i % 2] : FARBEN[i], punkte: 24 - i * 3, tode: 3 + i * 2, ich: i === 1, team: teams ? i % 2 : -1 }));
+const link = 'https://aiconsultai.github.io/freihafen/#4711', leute = n => LEUTE.slice(0, n).map((name, i) => ({ name, ich: !i }));
+const basis = { leben: 100, panzer: 50, schutz: 0, munition: 30, magazin: 30, reserve: Infinity, waffe: 'gewehr', laedt: 0, granaten: 1, zoom: 0, streuung: .03, visier: false, lebt: true, rest: 222, modus: 'jeder', punkte: 12, fuehrung: 15, ziel: 25, team: -1, ping: 24, fps: 60,
+  radar: { x: 4, z: 6, blick: .5, punkte: [{ x: 10, z: -6, farbe: FARBEN[3], feind: true }, { x: -4, z: -2, farbe: FARBEN[1], feind: true }, { x: 30, z: 18, farbe: FARBEN[2], feind: true }, { x: 6, z: 12, farbe: TEAMFARBEN[0] }] } };
+const Z = {
+  start: () => menue.zeige('start'), einladung: () => { menue.zeige('start'); menue.codeVorlegen('4711'); },
+  raum: () => { menue.raum({ code: '4711', link, spieler: leute(+P.get('n') || 8), gastgeber: true }); menue.zeige('raum'); }, gast: () => { menue.raum({ code: '0826', link, spieler: leute(3), gastgeber: false }); menue.zeige('raum'); },
+  pause: () => { if (!P.has('allein')) menue.raum({ code: '4711', link, spieler: leute(2), gastgeber: true }); menue.zeige('pause'); }, einstellungen: () => { menue.zeige('start'); menue.zeige('einstellungen'); [...document.querySelectorAll('.reiter button')].find(b => b.textContent === P.get('blatt'))?.click(); },
+  laden: () => menue.laden(+P.get('v') || .62, 'Der Hafen wird aufgebaut …'), warten: () => { menue.zeige('start'); menue.laden(null, 'Raum 4711 wird gesucht …'); }, meldung: () => { menue.zeige('start'); menue.meldung('Raum 4711 gibt es nicht. Frag nach dem Code oder mach selbst einen Raum auf.'); },
+  spiel: (mehr = {}) => { hud.zeige(true); const b = () => hud.bild({ ...basis, ...mehr }); b(); setInterval(b, 60); if (matchMedia('(pointer: coarse)').matches) { steuerung.an(); steuerung.zeige({ waffen: ['gewehr', 'schrot'], platz: 0, granaten: 1, laedt: false, munition: 30, magazin: 30 }); } hud.abschuss({ von: 'Klaas-Hinnerk W', an: 'Frauke Petersen', vonFarbe: FARBEN[0], anFarbe: FARBEN[1], waffe: 'gewehr' }); hud.abschuss({ von: null, an: 'Momme', anFarbe: FARBEN[4], waffe: 'granate' }); hud.abschuss({ von: 'Hinnerk', an: 'Jette', vonFarbe: FARBEN[0], anFarbe: FARBEN[3], waffe: 'praezision', kopf: true, ich: true }); hud.hinweis('3 am Stück'); hud.hinweis('„Breitseite“ aufgenommen', true); hud.treffer('rumpf', false); },
+  schrot: () => { Z.spiel({ waffe: 'schrot', munition: 1, magazin: 6, reserve: 12, streuung: .062, visier: true, leben: 64, panzer: 20 }); hud.treffer('kopf', false); }, pistole: () => Z.spiel({ waffe: 'pistole', munition: 12, magazin: 12, streuung: .014 }),
+  rohr: () => Z.spiel({ waffe: 'praezision', zoom: 1, munition: 4, magazin: 5, reserve: 10, streuung: .0006, visier: true }), knapp: () => { Z.spiel({ leben: 17, panzer: 0, munition: 0, laedt: .4, rest: 19 }); hud.schaden(.7); hud.schaden(-2.2); hud.treffer('rumpf', true); },
+  teams: () => Z.spiel({ modus: 'teams', punkte: 41, fuehrung: 38, ziel: 50, team: 1, schutz: 1 }), tot: () => { Z.spiel({ leben: 0, panzer: 0, lebt: false }); hud.tot({ von: 'Klaas-Hinnerk W', farbe: FARBEN[1], waffe: 'praezision' }); hud.wieder(2.4); },
+  rang: () => { Z.spiel(); hud.rang(zeilen(8), { titel: 'Jeder gegen jeden' }); }, ende: () => { Z.spiel(); hud.rang(zeilen(8), { titel: 'Klaas-Hinnerk W gewinnt', rest: 11.2 }); }, teamende: () => { Z.spiel({ modus: 'teams', team: 0 }); hud.rang(zeilen(8, true).sort((a, b) => a.team - b.team), { titel: 'Backbord gewinnt', rest: 8, team: [50, 43] }); },
+};
+if (Z[z]) { Z[z](); await document.fonts.ready; await warte(60); if (P.has('halt')) for (const a of document.getAnimations()) { if (!a.effect.target.closest('#hud')) { if (a.effect.getTiming().iterations !== Infinity) a.finish(); continue; } a.pause(); if (a.effect.getTiming().duration < 2000) if (a instanceof CSSTransition) a.finish(); else a.currentTime = Math.min(a.effect.getTiming().duration * .3, 260); } }
+else { const n = document.createElement('nav'); n.innerHTML = Object.keys(Z).map(k => `<a href="?z=${k}">${k}</a>`).join(''); document.body.append(n); }
+/* Prüfen: Abgeschnittenes, Kleingedrucktes, Verdecktes, Überlappendes */
+globalThis.pruefe = () => {
+  const aus = [], sicht = [...document.querySelectorAll('#menue *, #hud *')].filter(n => n.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true })), text = n => [...n.childNodes].some(k => k.nodeType === 3 && k.data.trim()), was = n => `${n.className?.baseVal ?? (n.className || n.tagName)}:${n.textContent.trim().slice(0, 24)}`;
+  for (const n of sicht) { if (n.closest('svg, .vorhang')) continue; const r = n.getBoundingClientRect(); if (text(n)) { if (parseFloat(getComputedStyle(n).fontSize) < 12) aus.push('klein ' + was(n)); if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) aus.push('raus ' + was(n)); if (n.scrollWidth > n.clientWidth + 2 && n.clientWidth) aus.push('eng ' + was(n)); } if (n.tagName === 'BUTTON' && r.height < 36) aus.push(`flach ${Math.round(r.height)} ${was(n)}`); 
+    if (n.tagName === 'BUTTON' && !n.closest('.blatt')) for (const [x, y] of [[.5, .5], [.06, .1], [.94, .9]]) { const o = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y); if (o && !n.contains(o)) { aus.push(`verdeckt ${was(n)} durch ${was(o)}`); break; } } }
+  const i = document.querySelector('.inhalt'), b = document.querySelector('.blatt'); for (const k of [i, b]) if (k?.checkVisibility() && k.scrollHeight > k.clientHeight + 1) aus.push(`rollt ${k.className} ${k.scrollHeight}>${k.clientHeight}`);
+  const T = sicht.filter(n => text(n) && !n.closest('svg, .meldungen, .warten')).map(n => [n, n.getBoundingClientRect()]); for (let a = 0; a < T.length; a++) for (let c = a + 1; c < T.length; c++) { const [m, p] = T[a], [o, q] = T[c]; if (m.contains(o) || o.contains(m)) continue; const x = Math.min(p.right, q.right) - Math.max(p.left, q.left), y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (x > 2 && y > 3) aus.push(`über ${was(m)} × ${was(o)}`); } return aus;
+}; globalThis.fertig = true;
+</script>
+</body>
+</html>

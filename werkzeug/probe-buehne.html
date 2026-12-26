@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Probe Bühne</title>
+<!-- ?ort=hof|sonne|sued|halle|hallehof|dach|kai|fass  oder  ?x=&y=&z=&blick=&neig=   &guete=hoch  &zoom=2  &figur=1  &funde=1  &steht=1 (Zeit läuft trotzdem)
+     Bedienung: ziehen = schauen, WASD + Q/E = fliegen, Umschalt = schnell -->
+<style>html,body{margin:0;height:100%;background:#111;overflow:hidden}#b{position:fixed;inset:0}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#t{position:absolute;left:8px;top:6px;font:11px/1.4 ui-monospace,monospace;color:#fff;text-shadow:0 1px 2px #000;white-space:pre;z-index:3}</style>
+<script type="importmap">{"imports":{"three":"../docs/js/extern/three.min.js"}}</script></head>
+<body><div id="b"><canvas id="c"></canvas></div><div id="t"></div>
+<script type="module">
+import * as T from 'three'; import { Buehne } from '../docs/js/buehne.js';
+const P = new URLSearchParams(location.search), z = (n, s) => P.has(n) ? +P.get(n) : s;
+const ORT = { hof: [2.5, 1.66, 8.6, .36, .0], sonne: [-9, 1.66, 3, .47, .05], sued: [3, 1.66, -16, 3.0, -.02], halle: [3.5, 1.66, 19, .42, .02], hallehof: [0, 4.4, 20.4, .35, -.12], hallequer: [-9.6, 1.66, 12.2, -1.95, .06], dach: [22, 6.85, -6, .55, -.12], kai: [-2, 1.66, -18.4, .47, -.05], ost: [-26, 1.66, -4, -1.4, 0], west: [27, 1.66, 9, 1.05, .02], boden: [6, 1.66, -2, .5, -.3], fass: [28, 1.66, 4, .9, -.05], oben: [0, 26, 30, 0, -.6] };
+const o = ORT[P.get('ort')] || ORT.hof, karte = await (await fetch('../docs/welt/karte.json')).json(), b = window.B = new Buehne(document.querySelector('#c'), { sichtfeld: z('feld', 72), grafik: P.get('guete') || 'hoch' });
+await b.lade(karte); const k = b.kamera; let blick = z('blick', o[3]), neig = z('neig', o[4]); k.position.set(z('x', o[0]), z('y', o[1]), z('z', o[2])); b.sichtfeld(z('zoom', 1));
+window.stelle = (n, zoom = 1) => { const o = typeof n === 'string' ? ORT[n] : n; k.position.set(o[0], o[1], o[2]); blick = o[3]; neig = o[4]; b.sichtfeld(zoom); b.faktor = zoom; window.bilder = 0; };
+if (P.has('figur')) for (const [x, zz, f] of [[0, -4, '#e23b4e'], [-6, 2, '#19b5c9'], [4, 12, '#f2c230'], [-14, -8, '#ff7a1a'], [6, -13, '#7ed14b']]) { const m = new T.Mesh(new T.CapsuleGeometry(.33, 1.15, 8, 20), new T.MeshStandardMaterial({ color: f, roughness: .5, metalness: .3 })); m.position.set(x, .92, zz); m.castShadow = m.receiveShadow = true; b.szene.add(m); }
+if (P.has('funde')) b.funde(karte.fundorte, () => new T.Mesh(new T.BoxGeometry(.08, .16, .8), new T.MeshStandardMaterial({ color: '#333', metalness: .8, roughness: .4 })));
+const T0 = document.querySelector('#t'), taste = {}; addEventListener('keydown', e => taste[e.key.toLowerCase()] = 1); addEventListener('keyup', e => delete taste[e.key.toLowerCase()]); addEventListener('pointermove', e => { if (e.buttons) { blick += e.movementX * .003; neig = Math.max(-1.5, Math.min(1.5, neig + e.movementY * .003)); } }); addEventListener('resize', () => b.groesse());
+let vor = performance.now(); window.bilder = 0;
+const lauf = t => { const dt = Math.min(.05, (t - vor) / 1000 || .016); vor = t; const s = dt * (taste.shift ? 18 : 5); k.rotation.set(neig, blick, 0, 'YXZ'); k.translateZ(((taste.s || 0) - (taste.w || 0)) * s); k.translateX(((taste.d || 0) - (taste.a || 0)) * s); k.position.y += ((taste.e || 0) - (taste.q || 0)) * s; b.bild(dt); window.bilder++;
+  if (!P.has('leer')) T0.textContent = `${b.aufrufe} Aufrufe  ${(b.ms || 0).toFixed(1)} ms  ${b.stufe} ×${b.pv.toFixed(2)}\n${k.position.toArray().map(x => x.toFixed(1))}  ${blick.toFixed(2)} ${neig.toFixed(2)}`; requestAnimationFrame(lauf); }; requestAnimationFrame(lauf);
+</script></body></html>

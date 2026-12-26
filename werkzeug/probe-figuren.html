@@ -1,0 +1,43 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Probe: Figuren</title>
+<style>body{margin:0;background:#333;font:12px system-ui;color:#fff}canvas{display:block}p{position:fixed;left:8px;bottom:6px;margin:0;opacity:.8}</style>
+<script type="importmap">{"imports":{"three":"/docs/js/extern/three.min.js"}}</script>
+<p id="info"></p>
+<script type="module">
+/* ?reihe=stand|lauf|tod|waffen|nah  &zeit=1.2  &winkel=30  &abstand=6  &hoehe=1.2  &live
+   Figuren stehen auf der Stelle, die Geschwindigkeit wird nur vorgetäuscht. */
+import * as T from 'three'; import { GLTFLoader } from '/docs/js/extern/addons/loaders/GLTFLoader.js'; import { MeshoptDecoder } from '/docs/js/extern/addons/libs/meshopt_decoder.module.js';
+import { Figuren } from '/docs/js/figuren.js'; import { FARBEN } from '/docs/js/konfig.js';
+const q = new URLSearchParams(location.search), z = (n, s) => q.has(n) ? +q.get(n) : s, reihe = q.get('reihe') || 'lauf', rad = Math.PI / 180;
+const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = T.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; document.body.append(r.domElement);
+const s = new T.Scene(), him = new T.Scene(); s.background = new T.Color('#8f8a86'); s.fog = new T.Fog('#8f8a86', 20, 90);
+{ const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#6f8fb8'); g.addColorStop(.42, '#d8c0a4'); g.addColorStop(.5, '#ffd9a0'); g.addColorStop(.52, '#5a534c'); g.addColorStop(1, '#3b3836'); x.fillStyle = g; x.fillRect(0, 0, 64, 256);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.mapping = T.EquirectangularReflectionMapping; him.background = t; const l = new T.Mesh(new T.SphereGeometry(1.4, 16, 8), new T.MeshBasicMaterial({ color: new T.Color(18, 11, 6) })); l.position.set(-14, 5, 6); him.add(l); s.environment = new T.PMREMGenerator(r).fromScene(him, .02).texture; s.environmentIntensity = .85; }
+const sonne = new T.DirectionalLight('#ffd2a0', 3.2); sonne.position.set(-14, 9, 6); sonne.castShadow = true; Object.assign(sonne.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, far: 50 }); sonne.shadow.mapSize.set(2048, 2048); sonne.shadow.bias = -.0005; s.add(sonne);
+const boden = new T.Mesh(new T.PlaneGeometry(200, 200), new T.MeshStandardMaterial({ color: '#77736e', roughness: .95 })); boden.rotation.x = -Math.PI / 2; boden.receiveShadow = true; s.add(boden); const netz = new T.GridHelper(40, 40, '#444', '#666'); netz.position.y = .002; s.add(netz);
+if (q.has('kiste')) { const k = new T.Mesh(new T.BoxGeometry(14, 2.6, 2.4), new T.MeshStandardMaterial({ color: '#8a3d26', roughness: .7 })); k.position.set(0, 1.3, 4); k.castShadow = k.receiveShadow = true; s.add(k); }
+
+const hol = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), waffe = {};
+/* Waffen des anderen Moduls, sonst ein Platzhalter aus Kästen */
+await Promise.all(['gewehr', 'pistole', 'schrot', 'praezision'].map(async a => { try { if (q.has('kasten')) throw 0; const g = await hol.loadAsync(`/docs/modelle/waffe-${a}.glb`), f = g.scene.getObjectByName('fern') || g.scene; const o = new T.Group(); f.removeFromParent(); o.add(f); waffe[a] = o; } catch {
+  const o = new T.Group(), m = new T.MeshStandardMaterial({ color: '#30343a', roughness: .5, metalness: .6 }), k = (x, y, z, b, h, t) => { const n = new T.Mesh(new T.BoxGeometry(b, h, t), m); n.position.set(x, y, z); o.add(n); }, l = a === 'pistole' ? .2 : .62; k(0, .06, -l * .3, .05, .07, l * .9); k(0, .07, -l * .8, .025, .025, l * .5); k(0, -.03, 0, .035, .11, .05); if (l > .3) k(0, .02, .16, .045, .1, .2); waffe[a] = o; } }));
+const F = window.F = new Figuren(s); await F.lade(hol, a => waffe[a].clone());
+
+const nichts = { x: 0, y: 0, z: 0, blick: 0, neig: 0, vx: 0, vz: 0, amBoden: true, sprint: false, lebt: true, schutz: 0, waffe: 'gewehr' }, fig = [];
+const dazu = (name, o, tu) => { const id = fig.length; fig.push({ id, tu, l: { ...nichts, x: (id - 3.5) * 1.5, ...o } }); F.neu(id, { name, farbe: FARBEN[id % 8], feind: id % 2 === 0 }); };
+/* vor/seit → Welt */
+const lauf = (v, w, o = {}) => ({ vx: -Math.sin((o.blick || 0) - w * rad) * v, vz: -Math.cos((o.blick || 0) - w * rad) * v, ...o });
+const REIHEN = {
+  lauf() { dazu('vor', lauf(4.7, 0)); dazu('vor rechts', lauf(4.7, 45)); dazu('rechts', lauf(4.7, 90)); dazu('links', lauf(4.7, -90)); dazu('zurück', lauf(4, 180)); dazu('zurück links', lauf(4, -135)); dazu('Sprint', lauf(6.9, 0, { sprint: true })); dazu('gezielt', lauf(2.7, 0)); },
+  stand() { dazu('gewehr', {}); dazu('hoch', { neig: .7 }); dazu('tief', { neig: -.7 }); dazu('Sprung', { amBoden: false }, (l, t) => { const k = (t % 1.1) / .67; l.amBoden = k >= 1; l.y = k < 1 ? 4 * .95 * k * (1 - k) : 0; }); dazu('Treffer', {}, (l, t, i) => { if (t > z('zeit', 1.2) - .07 && !fig[i].x) { fig[i].x = 1; F.treffer(i); } }); dazu('feuert', {}, (l, t, i) => { if (t > (fig[i].x || .9)) { fig[i].x = t + .105; F.feuer(i); } }); dazu('Schutz', { schutz: 1 }); dazu('dreht', {}, (l, t) => { l.blick = Math.sin(t * 1.5) * 1.2; }); },
+  waffen() { ['gewehr', 'schrot', 'praezision', 'pistole'].forEach((w, i) => { dazu(w, { waffe: w }); dazu(w + ' läuft', lauf(4.7, i % 2 ? 60 : 0, { waffe: w })); }); },
+  tod() { [[0, -1], [0, 1], [1, 0], [-.7, .7]].forEach((d, k) => { dazu('fällt', k % 2 ? lauf(4.7, 0) : {}, (l, t, i) => { if (t > .8 && !fig[i].x) { fig[i].x = 1; F.stirb(i, d); l.lebt = false; } }); }); dazu('kommt', {}, (l, t, i) => { if (!fig[i].x && t > z('zeit', 1.2) - .3) { fig[i].x = 1; F.neu(i, { name: 'kommt', farbe: FARBEN[i], feind: true }); } }); dazu('geht', {}, (l, t, i) => { if (!fig[i].x && t > .1 && t > z('zeit', 1.2) - 2.75) { fig[i].x = 1; F.stirb(i, [0, 1]); l.lebt = false; } }); dazu('steht', {}); dazu('steht', {}); },
+  nah() { dazu('Fiete', { waffe: q.get('waffe') || 'gewehr', x: 0, neig: z('neig', 0), ...lauf(z('tempo', 0), z('w', 0)) }); },
+};
+REIHEN[reihe]();
+const kam = window.kam = new T.PerspectiveCamera(z('feld', 34), innerWidth / innerHeight, .05, 200), w = z('winkel', 25) * rad, ab = z('abstand', 13), ho = z('hoehe', 1.0); kam.position.set(-Math.sin(w) * ab + z('mitte', 0), ho + ab * z('steil', .12), -Math.cos(w) * ab); kam.lookAt(z('mitte', 0), ho, 0); kam.updateMatrixWorld();
+let zeit = 0; const schritt = dt => { zeit += dt; for (const f of fig) { f.tu?.(f.l, zeit, f.id); F.setze(f.id, f.l); } F.bild(dt, kam); };
+window.weiter = t => { for (let i = 0; i < t * 60; i++) schritt(1 / 60); s.updateMatrixWorld(true); r.render(s, kam); };
+weiter(z('zeit', 1.2)); info.textContent = `${reihe} · ${zeit.toFixed(2)} s · ${r.info.render.calls} Aufrufe · ${r.info.render.triangles} Flächen`;
+if (q.has('live')) { let a = performance.now(); r.setAnimationLoop(t => { const dt = Math.min(.05, (t - a) / 1000); a = t; schritt(dt); r.render(s, kam); }); }
+window.fertig = 1;
+</script></html>

@@ -90,3 +90,6 @@
 .st-tafel .st-ja { background: #ff7a1a; color: #1a0d02; } .st-tafel button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) { .st-knopf::after, .st-neu .st-w1 { animation: none !important; } }
+
+/* Am Handy steht die Munition schon im Waffenknopf */
+body[data-art=touch] .h-munition { display: none; }

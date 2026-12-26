@@ -241,6 +241,7 @@ export class Spiel {
     this.hud.bild({ leben: this.lebt ? ich.leben : 0, panzer: ich.panzer, schutz: ich.schutz, munition: h.mag, magazin: w.magazin, reserve: h.res, waffe: h.art, laedt: this.laedtBis ? 1 - (this.laedtBis - this.zeit) / w.laden : 0, granaten: this.granaten, zoom: this.zoom, streuung: this.streuung(), visier: !!this.visier && this.lebt, lebt: this.lebt,
       rest: s.rest, modus: this.modus, punkte: teams ? s.team[mein?.team ?? 0] : ich.punkte, fuehrung: teams ? s.team[1 - (mein?.team ?? 0)] : andere, ziel: REGELN[this.modus].ziel, team: mein?.team, radar: { x: f.x, z: f.z, blick: this.blick, punkte }, ping: this.partie ? 0 : Math.round(this.ping), fps: this.einst.fps ? this.fps : 0 });
     this.steuerung.zeige({ waffen: this.tasche.map(t => t.art), platz: this.platz, granaten: this.granaten, laedt: this.laedtBis ? Math.max(.01, 1 - (this.laedtBis - this.zeit) / w.laden) : 0, munition: h.mag, magazin: w.magazin });
+    if (this.art !== e.art) document.body.dataset.art = this.art = e.art;
     if (!this.lebt && !this.fertig) this.hud.wieder(Math.max(0, ich.wiederIn || 0));
     if (this.fertig || e.tabelle) this.hud.rang(this.rangliste(), { titel: this.fertig ? this._sieger() : REGELN[this.modus].name, rest: this.fertig ? s.rest : null, team: teams ? s.team : null }); else if (this.tabelleAn) this.hud.rang(null); this.tabelleAn = !!(this.fertig || e.tabelle);
   }
