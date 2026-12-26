@@ -5,16 +5,15 @@ const zuf = () => (zustand = (zustand * 16807) % 2147483647) / 2147483647;
 const um = (v, anteil = .08) => v * (1 + (zuf() * 2 - 1) * anteil);
 
 /* ---- Bausteine, alle auf einem OfflineAudioContext c ---- */
-const rauschPuffer = new WeakMap();
+/* ein Rauschen für alle Kontexte: je Klang neu gewürfelt hielte es den Hauptfaden auf */
+let rauschPuffer = null;
 function rauschen(c) {
-  let b = rauschPuffer.get(c);
-  if (!b) {
-    b = c.createBuffer(1, RATE * 2, RATE);
-    const d = b.getChannelData(0);
+  if (!rauschPuffer) {
+    rauschPuffer = c.createBuffer(1, RATE * 2, RATE);
+    const d = rauschPuffer.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = zuf() * 2 - 1;
-    rauschPuffer.set(c, b);
   }
-  return b;
+  return rauschPuffer;
 }
 function huelle(c, ziel, t, pegel, dauer, an = .001) {
   const g = c.createGain();
@@ -39,6 +38,10 @@ function zisch(c, ziel, t, dauer, pegel, typ, f, { q = .7, f2, an = .001 } = {})
   if (f2) { fi.frequency.setValueAtTime(f, t); fi.frequency.exponentialRampToValueAtTime(f2, t + dauer); }
   s.connect(fi);
   s.start(t, zuf() * 1.5); s.stop(t + an + dauer + .01);
+}
+/* viele kurze Körnchen: Knirschen, Bröseln */
+function koerner(c, ziel, t, dauer, zahl, f, pegel) {
+  for (let i = 0; i < zahl; i++) zisch(c, ziel, t + (i + zuf() * .8) / zahl * dauer, .006 + zuf() * .008, pegel * (.3 + zuf() * .7), 'bandpass', um(f, .5), { q: 1.8, an: .0005 });
 }
 /* Ton mit gleitender Höhe */
 function ton(c, ziel, t, dauer, pegel, f, { f2, art = 'sine', an = .001 } = {}) {
@@ -68,7 +71,7 @@ function saett(c, ziel, hart = 2.5) {
 /* ---- Schüsse: Anriss, Körper, Mechanik, Hall-Anteil ---- */
 function schussBau(c, aus, hall, p) {
   const roh = c.createGain(), send = c.createGain();
-  roh.connect(aus); send.gain.value = p.hall; roh.connect(send); send.connect(hall);
+  roh.connect(aus); send.gain.value = p.hall; roh.connect(send); send.connect(hall());
   zisch(c, roh, 0, p.anriss, 1, 'highpass', um(p.anrissF), { an: .0003 });
   zisch(c, roh, 0, um(p.knallD), p.knall, 'lowpass', um(p.knallF), { f2: p.knallF * .18, q: .9 });
   zisch(c, roh, 0, p.knallD * .6, p.knall * .6, 'bandpass', um(p.mitte), { q: 1.1 });
@@ -85,7 +88,7 @@ const SCHUESSE = {
 };
 
 /* ---- Alle übrigen Klänge: [Dauer, Spitzenpegel, Varianten, Bau(c, aus, hall, variante)] ---- */
-const send = (c, hall, v) => { const g = c.createGain(); g.gain.value = v; g.connect(hall); return g; };
+const send = (c, hall, v) => { const g = c.createGain(); g.gain.value = v; g.connect(hall()); return g; };
 const beide = (c, aus, hall, v) => { const g = c.createGain(); g.connect(aus); g.connect(send(c, hall, v)); return g; };
 const noten = (c, z, liste, dauer, pegel, art = 'triangle') => liste.forEach(([t, f]) => {
   ton(c, z, t, dauer, pegel, f, { art, an: .006 });
@@ -114,6 +117,26 @@ const einschlagBau = {
     zisch(c, z, .03, .3, .3, 'highpass', 2500, { an: .04 });
     ton(c, z, .02, .09, .35, um(380), { f2: 950, an: .008 });
   },
+  glas: (c, z, h, v) => {
+    const m = beide(c, z, h, .15);
+    zisch(c, m, 0, .012, .7, 'highpass', 5000, { an: .0003 });
+    blech(c, m, 0, um(3300, .15), .14, .45, [1, 1.51, 2.27]);
+    for (let i = 0; i < 4 + v; i++) ton(c, m, .02 + zuf() * .22, um(.05, .4), .18 * zuf() + .05, 3500 + zuf() * 4500); // Splitter
+  },
+  schnee: (c, z) => {
+    zisch(c, z, 0, .07, .8, 'lowpass', um(2600, .2), { an: .004 });
+    koerner(c, z, 0, .14, 14, 1900, .55);
+    ton(c, z, 0, .06, .3, um(210), { f2: 110 });
+  },
+  erde: (c, z) => {
+    ton(c, saett(c, z), 0, .09, .9, um(190, .15), { f2: 75 });
+    zisch(c, z, 0, .08, .9, 'lowpass', um(900, .2));
+    koerner(c, z, .02, .16, 6, 1300, .25);
+  },
+  blatt: (c, z) => {
+    zisch(c, z, 0, .09, .6, 'bandpass', um(3800, .2), { q: .9, an: .008 });
+    for (let i = 0; i < 6; i++) zisch(c, z, .01 + zuf() * .2, um(.04, .4), .2 + zuf() * .4, 'highpass', um(3000, .4), { an: .006 });
+  },
 };
 const schrittBau = {
   beton: (c, z) => {
@@ -126,6 +149,37 @@ const schrittBau = {
     const m = beide(c, z, h, .12);
     zisch(c, m, 0, .02, .7, 'bandpass', um(2200, .2));
     blech(c, m, 0, um(410, .12), .16, .45, [1, 1.62, 2.71, 3.9]);
+  },
+  holz: (c, z) => {
+    zisch(c, z, 0, .018, .6, 'bandpass', um(1800, .2));
+    ton(c, z, 0, .08, .8, um(290, .15), { f2: 190 });
+    ton(c, z, 0, .045, .3, um(720, .15), { art: 'triangle' });
+    zisch(c, z, .02, .04, .15, 'bandpass', um(900, .2), { q: 5, an: .01 });
+  },
+  glas: (c, z, h) => {
+    const m = beide(c, z, h, .1);
+    zisch(c, m, 0, .018, .8, 'bandpass', um(3000, .2));
+    ton(c, m, 0, .05, .4, um(520, .1), { f2: 380 });
+    blech(c, m, .003, um(2900, .15), .09, .22, [1, 1.58, 2.4]);
+  },
+  schnee: (c, z) => { // Knirschen: erst die Ferse, dann der Ballen
+    zisch(c, z, 0, .12, .35, 'lowpass', um(2200, .2), { an: .02 });
+    koerner(c, z, 0, .08, 14, 1700, .7);
+    koerner(c, z, .09, .1, 12, 2300, .5);
+  },
+  erde: (c, z) => {
+    ton(c, saett(c, z), 0, .07, .8, um(170, .15), { f2: 85 });
+    zisch(c, z, 0, .07, .7, 'lowpass', um(800, .2), { an: .004 });
+    koerner(c, z, .015, .08, 4, 1500, .2);
+  },
+  blatt: (c, z) => {
+    zisch(c, z, 0, .1, .5, 'bandpass', um(3400, .2), { q: .8, an: .02 });
+    for (let i = 0; i < 5; i++) zisch(c, z, zuf() * .12, um(.03, .4), .15 + zuf() * .35, 'highpass', um(2800, .4), { an: .005 });
+  },
+  wasser: (c, z) => {
+    zisch(c, z, 0, .12, .8, 'bandpass', um(1300, .2), { f2: 500, q: 1.3, an: .008 });
+    zisch(c, z, .02, .16, .25, 'highpass', 2800, { an: .03 });
+    ton(c, z, .03, .06, .2, um(520), { f2: 1100, an: .006 });
   },
 };
 const KLAENGE = {
@@ -186,9 +240,69 @@ const KLAENGE = {
     for (const f of [116, 117.2, 174.5]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(e); o.start(0); o.stop(3.9); }
   }],
 };
+/* ---- Klänge, die nur eine Welt braucht; h ist ihr Hall ---- */
+const WELTKLAENGE = {
+  seil: [2.2, .45, 2, (c, z, h) => { // Stahlseil: ruckelndes Knarren mit hellem Nachsingen
+    const m = beide(c, z, h, .3), f = um(690, .1);
+    let t = .02;
+    while (t < 1.4) {
+      const p = Math.sin(Math.PI * t / 1.45);
+      zisch(c, m, t, .04, p, 'bandpass', um(f, .04), { q: 14 });
+      zisch(c, m, t, .025, p * .6, 'bandpass', um(f * 2.76, .04), { q: 14 });
+      t += um(.045, .5);
+    }
+    ton(c, m, .1, 1.5, .06, f * 1.5, { f2: f * 1.38, an: .4 });
+  }],
+  gondel: [1.8, .45, 2, (c, z, h, v) => { // Klappern über die Rollen
+    const m = beide(c, z, h, .35);
+    for (let i = 0, t = 0; i < 5 + v * 2; i++, t += um(i % 2 ? .24 : .11, .2)) {
+      blech(c, m, t, um(560, .15), .12, .5 * (.5 + zuf() * .5), [1, 1.44, 2.3, 3.1]);
+      zisch(c, m, t, .02, .4, 'bandpass', um(1500, .3));
+    }
+  }],
+  tropfen_markt: [.3, .4, 4, (c, z, h) => {
+    const m = beide(c, z, h, .15);
+    ton(c, m, 0, .045, .8, um(900, .35), { f2: um(2100, .3), an: .002 });
+    zisch(c, m, 0, .006, .5, 'highpass', 4000);
+  }],
+  donner: [6, .55, 2, (c, z, h) => {
+    const s = saett(c, filter(c, beide(c, z, h, .5), 'lowpass', 750), 3);
+    for (const [t, d, p] of [[0, 1.6, .5], [um(.5, .4), 2.4, 1], [um(1.7, .3), 3, .6], [um(2.6, .2), 2.4, .3]]) {
+      zisch(c, s, t, d, p * 1.4, 'lowpass', um(520, .25), { f2: 170, an: .12 });
+      ton(c, s, t, d * .7, p * .4, um(75, .3), { f2: 45, an: .15 });
+    }
+  }],
+  tropfen_palmen: [1.2, .4, 4, (c, z, h) => {
+    const m = beide(c, z, h, .9), f = um(1000, .35);
+    ton(c, m, 0, .07, .8, f, { f2: f * 2, an: .003 });
+    if (zuf() > .5) ton(c, m, um(.13, .3), .05, .3, f * 1.3, { f2: f * 2.2, an: .003 });
+  }],
+  vogel: [2.4, .45, 4, (c, z, h, v) => {
+    const m = beide(c, z, h, .7);
+    let t = .02;
+    for (let i = 0; i < [3, 5, 2, 7][v]; i++) {
+      const d = [.12, .06, .3, .045][v], f = um([2600, 3900, 1500, 3200][v], .1);
+      const o = c.createOscillator();
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * [1.35, .75, 1.5, 1.2][v], t + d * .5);
+      o.frequency.exponentialRampToValueAtTime(f * [.95, .9, 1.05, .8][v], t + d);
+      o.connect(huelle(c, m, t, .6, d, d * .2)); o.start(t); o.stop(t + d * 1.3);
+      t += d + um([.09, .05, .25, .035][v], .3);
+    }
+  }],
+  knack: [1.1, .4, 3, (c, z, h) => { // Glasdach arbeitet in der Sonne
+    const m = beide(c, z, h, .8);
+    klick(c, m, 0, um(2700, .3), 1);
+    blech(c, m, 0, um(1900, .3), .09, .3, [1, 1.83, 2.9]);
+    if (zuf() > .4) klick(c, m, um(.12, .5), um(3500, .3), .4);
+  }],
+};
+Object.assign(KLAENGE, WELTKLAENGE);
 for (const [art, p] of Object.entries(SCHUESSE)) KLAENGE['schuss_' + art] = [p.dauer, p.spitze, 4, (c, z, h) => schussBau(c, z, h, p)];
-for (const [s, bau] of Object.entries(einschlagBau)) KLAENGE['einschlag_' + s] = [s === 'metall' || s === 'beton' ? .65 : .45, .6, 4, bau];
-for (const [s, bau] of Object.entries(schrittBau)) KLAENGE['schritt_' + s] = [s === 'metall' ? .25 : .14, .4, 5, bau];
+const EINSCHLAG_DAUER = { metall: .65, beton: .65, glas: .55, holz: .45, wasser: .45, schnee: .25, erde: .3, blatt: .35 };
+const SCHRITT_DAUER = { metall: .25, beton: .14, holz: .15, glas: .2, schnee: .24, erde: .14, blatt: .2, wasser: .22 };
+for (const [s, bau] of Object.entries(einschlagBau)) KLAENGE['einschlag_' + s] = [EINSCHLAG_DAUER[s], .6, 4, bau];
+for (const [s, bau] of Object.entries(schrittBau)) KLAENGE['schritt_' + s] = [SCHRITT_DAUER[s], .4, 5, bau];
 
 /* Hall zwischen Blechwänden am Wasser: dichte frühe Echos, dunkler werdender Nachklang */
 function impuls(c) {
@@ -209,13 +323,53 @@ function impuls(c) {
   return b;
 }
 
-async function rendere(name, ir) {
-  const [dauer, spitze, anzahl, bau] = KLAENGE[name];
+/* Hall der anderen Welten: dauer, abkling, hell (0…1, Anteil Höhen), duenn (Tiefen weg),
+   echos [s, Pegel, Länge in Samples]; mehr = längere Schussklänge, anteil = Faktor auf den Hallweg */
+const HALL = {
+  gipfel: { dauer: 2.8, abkling: 1.7, hell: .3, duenn: .12, grund: .16, mehr: 2.2, anteil: 1.6,
+    echos: [[.39, .9, 500], [.74, -.6, 900], [1.18, .42, 1400], [1.85, .22, 2200]] },
+  markt: { dauer: .45, abkling: 11, hell: .5, duenn: .04, grund: .6, mehr: 0, anteil: .9,
+    echos: [[.009, .9, 60], [.017, -.8, 60], [.026, .7, 80], [.038, -.5, 80], [.055, .35, 100]] },
+  palmen: { dauer: 2.2, abkling: 2.6, hell: .92, duenn: .1, grund: .45, mehr: .9, anteil: 1.25,
+    echos: [[.031, .6, 40], [.052, .55, 40], [.079, -.5, 50], [.114, .4, 50], [.163, -.3, 60]] },
+};
+function impulsWelt(c, p) {
+  const b = c.createBuffer(1, Math.round(RATE * p.dauer), RATE); // einkanalig: gerechnet wird ohnehin in Mono
+  {
+    const d = b.getChannelData(0);
+    let tief = 0, grund = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / RATE;
+      tief += p.hell * (zuf() * 2 - 1 - tief); grund += p.duenn * (tief - grund);
+      d[i] = t < .008 ? 0 : (tief - grund) * Math.exp(-t * p.abkling) * p.grund * Math.min(1, t / .06);
+    }
+    for (const [t, v, len] of p.echos) {
+      const i = Math.round(um(t, .05) * RATE);
+      let x = 0;
+      for (let j = 0; j < len * 3 && i + j < d.length; j++) { x += p.hell * (zuf() * 2 - 1 - x); d[i + j] += v * x * Math.exp(-j / len); }
+    }
+  }
+  return b;
+}
+
+const atem = () => new Promise(r => setTimeout(r, 0));
+
+/* anders: { mehr: Sekunden länger, anteil: Faktor vor dem Hall } für die Säle der Welten */
+async function rendere(name, ir, anders) {
+  const [laenge, spitze, anzahl, bau] = KLAENGE[name], dauer = laenge + (anders?.mehr || 0);
   const liste = [];
   for (let v = 0; v < anzahl; v++) {
+    if (anders) await atem();
     const c = new OfflineAudioContext(1, Math.ceil(dauer * RATE), RATE);
-    const hall = c.createConvolver();
-    hall.buffer = ir; hall.connect(c.destination);
+    let saal = null;
+    const hall = () => {
+      if (!saal) {
+        const falt = c.createConvolver();
+        falt.buffer = ir; falt.connect(c.destination);
+        saal = c.createGain(); saal.gain.value = anders?.anteil ?? 1; saal.connect(falt);
+      }
+      return saal;
+    };
     bau(c, c.destination, hall, v);
     const b = await c.startRendering(), d = b.getChannelData(0);
     let max = 0;
@@ -227,20 +381,139 @@ async function rendere(name, ir) {
   return liste;
 }
 
-/* Endloses Rauschbett mit weicher Nahtstelle, je nach Art geformt */
-function schleife(ctx, sek, forme) {
-  const n = Math.round(sek * ctx.sampleRate), ueber = Math.round(.5 * ctx.sampleRate), d = new Float32Array(n + ueber);
-  forme(d, ctx.sampleRate);
+/* ---- Umgebungen. Die Schleifen rechnen in Häppchen (yield), damit kein Bild ausfällt ---- */
+const HAPPEN = 4095;
+/* Endlosschleife mit weicher Nahtstelle; naht false für Töne, die von selbst aufgehen */
+function* schleife(ctx, sek, forme, naht = true) {
+  const n = Math.round(sek * ctx.sampleRate), ueber = naht ? Math.round(.5 * ctx.sampleRate) : 0, d = new Float32Array(n + ueber);
+  yield* forme(d, ctx.sampleRate);
   for (let i = 0; i < ueber; i++) { const t = i / ueber; d[i] = d[i] * Math.sqrt(t) + d[n + i] * Math.sqrt(1 - t); }
   const b = ctx.createBuffer(1, n, ctx.sampleRate);
   b.copyToChannel(d.subarray(0, n), 0);
   return b;
 }
+async function haeppchen(gen) {
+  for (;;) {
+    const bis = performance.now() + 4;
+    do { const r = gen.next(); if (r.done) return r.value; } while (performance.now() < bis);
+    await atem();
+  }
+}
+const zz = () => Math.random() * 2 - 1;
+/* streut kurze Ereignisse in d: je Sekunde `dichte`, ereignis(i ab Beginn, Anteil 0…1) */
+function* streue(d, r, dichte, sek, pegel, ereignis) {
+  for (let k = 0, zahl = Math.round(d.length / r * dichte); k < zahl; k++) {
+    const s = Math.floor(Math.random() * d.length), len = Math.round(sek() * r), v = pegel(), e = ereignis(r);
+    for (let i = 0; i < len && s + i < d.length; i++) d[s + i] += e(i, i / len) * v;
+    if (!(k & 31)) yield;
+  }
+}
+
+/* Freihafen: Schwappen an der Kaimauer und Wind */
+function* wellen(d, r) {
+  let a = 0, b = 0;
+  for (let i = 0; i < d.length; i++) { a += .09 * (zz() - a); b += .02 * (a - b); d[i] = (a - b) * .25; if (!(i & HAPPEN)) yield; }
+  for (let t = .3; t < d.length / r - 1; t += .7 + Math.random() * 1.5) {
+    const v = .3 + Math.random() * .7, len = Math.round((.5 + Math.random() * .7) * r), k = .06 + Math.random() * .2;
+    let x = 0, y = 0;
+    for (let i = 0, s = Math.round(t * r); i < len && s + i < d.length; i++) {
+      x += k * (zz() - x); y += .03 * (x - y);
+      d[s + i] += (x - y) * v * Math.sin(Math.PI * Math.sqrt(i / len)) ** 2;
+      if (!(i & HAPPEN)) yield;
+    }
+  }
+}
+function* wind(d, r) {
+  let a = 0, b = 0;
+  for (let i = 0; i < d.length; i++) {
+    const t = i / r, k = .045 + .02 * Math.sin(TAU * t / 5.7) + .012 * Math.sin(TAU * t / 2.3);
+    a += k * (zz() - a); b += k * (a - b);
+    d[i] = b * (.7 + .3 * Math.sin(TAU * t / 8.5));
+    if (!(i & HAPPEN)) yield;
+  }
+}
+/* Gipfel: Böen, die anschwellen und heller werden, mit dünnem Pfeifen am Grat */
+function* boeen(d, r) {
+  const sek = d.length / r - .5;
+  let a = 0, b = 0, tief = 0, p1 = 0, p2 = 0;
+  for (let i = 0; i < d.length; i++) {
+    const u = TAU * i / r / sek, boe = Math.max(0, .5 + .34 * Math.sin(u * 2) + .26 * Math.sin(u * 5 + 2) + .14 * Math.sin(u * 11 + 4));
+    const k = .03 + .09 * boe * boe;
+    a += k * (zz() - a); b += k * (a - b); tief += .02 * (b - tief);
+    const f = 2 * Math.sin(Math.PI * (620 + 520 * boe + 60 * Math.sin(u * 23)) / r), x = zz() * .03;
+    p1 += f * p2; p2 += f * (x - p1 - .06 * p2); // schmales Band
+    d[i] = (b - tief) * (.25 + 1.3 * boe) + p2 * .09 * boe ** 3;
+    if (!(i & HAPPEN)) yield;
+  }
+}
+/* dumpfe Weite: leises Rauschen zwischen 180 und 450 Hz */
+function* weite(d) {
+  let a = 0, b = 0, c = 0;
+  for (let i = 0; i < d.length; i++) { a += .06 * (zz() - a); b += .06 * (a - b); c += .025 * (b - c); d[i] = (b - c) * 1.6; if (!(i & HAPPEN)) yield; }
+}
+/* Markt: Regenschleier, Spritzer auf dem Pflaster, dumpfes Trommeln auf den Markisen */
+function* regen(d, r) {
+  let a = 0, b = 0;
+  for (let i = 0; i < d.length; i++) { const x = zz(); a += .55 * (x - a); b += .12 * (a - b); d[i] = (a - b) * .2; if (!(i & HAPPEN)) yield; }
+  yield* streue(d, r, 260, () => .002 + Math.random() * .004, () => Math.random() ** 3 * .7, () => { let x = 0; return (i, t) => { const y = zz(), h = y - x; x = y; return h * .5 * (1 - t) ** 2; }; });
+}
+function* markise(d, r) {
+  yield* streue(d, r, 42, () => .012 + Math.random() * .025, () => .15 + Math.random() ** 2 * .8, () => {
+    const f = TAU * (240 + Math.random() * 420) / r; let x = 0;
+    return (i, t) => { x += .18 * (zz() - x); return (x + Math.sin(f * i) * .25) * (1 - t) ** 3; };
+  });
+}
+/* Neonbrummen: ganze Hertz und ganze Sekunden, deshalb ohne Naht */
+function* neon(d, r) {
+  for (let i = 0; i < d.length; i++) {
+    const t = i / r, w = TAU * t;
+    let v = .3 * Math.sin(w * 100) + .5 * Math.sin(w * 300) + .35 * Math.sin(w * 400) + .18 * Math.sin(w * 700) + .1 * Math.sin(w * 1100);
+    const flackert = (t % 4 > 2.6 && t % 4 < 2.85) ? (Math.sin(w * 17) > 0 ? .25 : 1.3) : 1;
+    v *= .22 * flackert;
+    if (flackert !== 1 && Math.random() < .004) v += zz() * .5;
+    d[i] = v;
+    if (!(i & HAPPEN)) yield;
+  }
+}
+/* Palmenhaus: Becken (viele kleine Bläschen und ein dünner Strahl) und die Luft der Halle */
+function* becken(d, r) {
+  let a = 0, b = 0;
+  for (let i = 0; i < d.length; i++) { a += .3 * (zz() - a); b += .08 * (a - b); d[i] = (a - b) * .09 * (1 + .4 * Math.sin(TAU * i / r * 1.7) * Math.sin(TAU * i / r * .41)); if (!(i & HAPPEN)) yield; }
+  yield* streue(d, r, 55, () => .012 + Math.random() * .03, () => .04 + Math.random() ** 2 * .3, () => {
+    const f = 500 + Math.random() * 1500; let ph = 0;
+    return (i, t) => { ph += TAU * f * (1 + t * .8) / r; return Math.sin(ph) * Math.sin(Math.PI * Math.sqrt(t)); };
+  });
+}
+function* hallenluft(d, r) {
+  let a = 0, b = 0, c = 0;
+  for (let i = 0; i < d.length; i++) { a += .09 * (zz() - a); b += .09 * (a - b); c += .03 * (b - c); d[i] = (b - c) * (.8 + .2 * Math.sin(TAU * i / r / 6)); if (!(i & HAPPEN)) yield; }
+}
+
+/* schleifen: [Name, Sekunden, Form, Pegel, naht]  ab und zu: [Klang, erstmals nach s, Abstand min, max, Pegel] */
+const UMGEBUNG = {
+  hafen: {
+    schleifen: [['wellen', 13, wellen, .28], ['wind', 17, wind, .2]],
+    ab: [['moewe', 7, 12, 35, .22], ['tau', 11, 9, 28, .2], ['horn', 70, 110, 260, .22]],
+  },
+  gipfel: {
+    schleifen: [['boeen', 19, boeen, .42], ['weite', 11, weite, .16]],
+    ab: [['seil', 5, 9, 24, .2], ['gondel', 9, 14, 34, .17]],
+  },
+  markt: {
+    schleifen: [['regen', 11, regen, .3], ['markise', 9, markise, .14], ['neon', 8, neon, .04, false]],
+    ab: [['tropfen_markt', 2, .7, 3.5, .16], ['donner', 12, 25, 70, .32]],
+  },
+  palmen: {
+    schleifen: [['becken', 13, becken, .3], ['hallenluft', 12, hallenluft, .12]],
+    ab: [['vogel', 2, 3, 11, .17], ['tropfen_palmen', 1.5, 1.5, 6, .17], ['knack', 8, 10, 30, .15]],
+  },
+};
 
 export class Klang {
   constructor() {
     this.ctx = null; this.fertig = false; this.bereit = null;
     this.puffer = {}; this.letzte = {}; this.stimmen = []; this.bett = null;
+    this.art = 'hafen'; this.saele = {}; this.impulse = {}; this.schleifen = {}; this.werkstatt = {}; this.schlange = Promise.resolve();
     this.pegel = .8; this.umg = false; this.ohr = [0, 0, 0];
   }
 
@@ -268,9 +541,52 @@ export class Klang {
   async #vorrendern() {
     zustand = 4711;
     const vor = new OfflineAudioContext(2, 1, RATE), ir = impuls(vor);
-    await Promise.all(Object.keys(KLAENGE).map(async n => { this.puffer[n] = await rendere(n, ir); }));
+    await Promise.all(Object.keys(KLAENGE).filter(n => !WELTKLAENGE[n]).map(async n => { this.puffer[n] = await rendere(n, ir); }));
     this.fertig = true;
     if (this.umg) this.#bettAn();
+    if (this.art !== 'hafen') this.vorbereite(this.art);
+  }
+
+  /* Welt wählen: Umgebung und Hall. Gerechnet wird erst, wenn der Ton entsperrt ist. */
+  welt(id) {
+    const art = Object.hasOwn(UMGEBUNG, id) ? id : 'hafen';
+    if (art === this.art) return;
+    this.art = art;
+    if (!this.fertig) return;
+    if (this.umg) this.#bettAn(); // die alte Umgebung läuft, bis die neue fertig ist
+    this.vorbereite(art);
+  }
+
+  /* Alles, was eine Welt zusätzlich braucht: erst die Umgebung, danach der Hall */
+  vorbereite(art) {
+    return Promise.all([this.#stoffUmgebung(art), this.#stoffHall(art)]);
+  }
+
+  /* je Aufgabe nur einmal und nie zwei zugleich */
+  #einmal(name, tu) {
+    if (!this.fertig) return Promise.resolve();
+    return (this.werkstatt[name] ||= (this.schlange = this.schlange.then(tu).catch(e => { console.warn('Klang:', e); delete this.werkstatt[name]; })));
+  }
+
+  #stoffUmgebung(art) {
+    return this.#einmal('umgebung ' + art, async () => {
+      const u = UMGEBUNG[art];
+      for (const [n, sek, forme, , naht] of u.schleifen) this.schleifen[n] ||= await haeppchen(schleife(this.ctx, sek, forme, naht));
+      for (const [n] of u.ab) if (WELTKLAENGE[n]) this.puffer[n] ||= await rendere(n, this.#impuls(art), {});
+    });
+  }
+
+  #stoffHall(art) {
+    const p = HALL[art];
+    return p ? this.#einmal('hall ' + art, async () => {
+      const saal = {};
+      for (const n of [...Object.keys(SCHUESSE).map(a => 'schuss_' + a), 'knall']) saal[n] = await rendere(n, this.#impuls(art), p);
+      this.saele[art] = saal;
+    }) : Promise.resolve();
+  }
+
+  #impuls(art) {
+    return HALL[art] ? (this.impulse[art] ||= impulsWelt(this.ctx, HALL[art])) : null;
   }
 
   #kette() {
@@ -312,7 +628,7 @@ export class Klang {
 
   /* Ein Klang aus dem Vorrat. wichtig: höher gewinnt, wenn die Stimmen knapp werden */
   #spiele(name, pos, { pegel = 1, wichtig = 1, rate = 1, streu = .03, weit = 1 } = {}) {
-    const c = this.ctx, liste = this.puffer[name];
+    const c = this.ctx, liste = this.saele[this.art]?.[name] || this.puffer[name];
     if (!liste || !this.pegel || c.state !== 'running') return;
     let weg = 0, x, y, z;
     if (pos) {
@@ -361,7 +677,7 @@ export class Klang {
     this.#spiele('schuss_' + (SCHUESSE[art] ? art : 'gewehr'), pos, { pegel: pos ? 1 : .9, wichtig: pos ? 4 : 8, weit: 2.5 });
   }
   einschlag(stoff, pos) {
-    this.#spiele('einschlag_' + (einschlagBau[stoff] ? stoff : 'beton'), pos, { pegel: .7, wichtig: 1, streu: .1 });
+    this.#spiele('einschlag_' + (Object.hasOwn(einschlagBau, stoff) ? stoff : 'beton'), pos, { pegel: .7, wichtig: 1, streu: .1 });
   }
   /* dauer nur für 'laden' */
   ich(name, dauer) {
@@ -369,7 +685,7 @@ export class Klang {
   }
   knall(pos) { this.#spiele('knall', pos, { wichtig: 10, weit: 4 }); }
   schritt(pos, stoff, sprint) {
-    this.#spiele('schritt_' + (stoff === 'metall' ? 'metall' : 'beton'), pos, { pegel: (pos ? .75 : .4) * (sprint ? 1.35 : 1), wichtig: pos ? 1.5 : .8, streu: .09, rate: sprint ? 1.06 : 1 });
+    this.#spiele('schritt_' + (Object.hasOwn(schrittBau, stoff) ? stoff : 'beton'), pos, { pegel: (pos ? .75 : .4) * (sprint ? 1.35 : 1), wichtig: pos ? 1.5 : .8, streu: .09, rate: sprint ? 1.06 : 1 });
   }
 
   umgebung(an) {
@@ -377,37 +693,23 @@ export class Klang {
     if (this.umg) this.#bettAn(); else this.#bettAus();
   }
 
-  #bettAn() {
-    if (this.bett || !this.fertig || !this.pegel) return;
+  async #bettAn() {
+    const art = this.art;
+    if (!this.fertig || !this.pegel || this.bett?.art === art) return;
+    await this.#stoffUmgebung(art);
+    const u = UMGEBUNG[art];
+    /* inzwischen kann sich alles geändert haben */
+    if (this.art !== art || !this.umg || !this.pegel || this.bett?.art === art || u.schleifen.some(([n]) => !this.schleifen[n])) return;
+    this.#bettAus(.5);
     const c = this.ctx, aus = c.createGain(), quellen = [];
     aus.gain.value = 0; aus.gain.setTargetAtTime(1, c.currentTime, .8); aus.connect(this.ein);
-    this.wellen ||= schleife(c, 13, (d, r) => { // Schwappen: zufällige Schläge an die Kaimauer auf leisem Grund
-      let a = 0, b = 0;
-      for (let i = 0; i < d.length; i++) { a += .09 * (Math.random() * 2 - 1 - a); b += .02 * (a - b); d[i] = (a - b) * .25; }
-      for (let t = .3; t < d.length / r - 1; t += .7 + Math.random() * 1.5) {
-        const v = .3 + Math.random() * .7, len = Math.round((.5 + Math.random() * .7) * r), k = .06 + Math.random() * .2;
-        let x = 0, y = 0;
-        for (let i = 0, s = Math.round(t * r); i < len && s + i < d.length; i++) {
-          x += k * (Math.random() * 2 - 1 - x); y += .03 * (x - y);
-          d[s + i] += (x - y) * v * Math.sin(Math.PI * Math.sqrt(i / len)) ** 2;
-        }
-      }
-    });
-    this.wind ||= schleife(c, 17, (d, r) => {
-      let a = 0, b = 0;
-      for (let i = 0; i < d.length; i++) {
-        const t = i / r, k = .045 + .02 * Math.sin(TAU * t / 5.7) + .012 * Math.sin(TAU * t / 2.3);
-        a += k * (Math.random() * 2 - 1 - a); b += k * (a - b);
-        d[i] = b * (.7 + .3 * Math.sin(TAU * t / 8.5));
-      }
-    });
-    for (const [buffer, v] of [[this.wellen, .28], [this.wind, .2]]) {
+    for (const [n, , , v] of u.schleifen) {
       const q = c.createBufferSource(), g = c.createGain();
-      q.buffer = buffer; q.loop = true; g.gain.value = v;
+      q.buffer = this.schleifen[n]; q.loop = true; g.gain.value = v;
       q.connect(g); g.connect(aus); q.start();
       quellen.push(q);
     }
-    const bett = this.bett = { aus, quellen, uhren: {} };
+    const bett = this.bett = { art, aus, quellen, uhren: {} };
     const ab = (name, erst, min, max, pegel) => {
       const lauf = ms => { bett.uhren[name] = setTimeout(() => {
         if (c.state === 'running' && !globalThis.document?.hidden && this.puffer[name]) {
@@ -422,19 +724,17 @@ export class Klang {
       }, ms); };
       lauf(erst * 1000 * (.6 + Math.random() * .8));
     };
-    ab('moewe', 7, 12, 35, .22);
-    ab('tau', 11, 9, 28, .2);
-    ab('horn', 70, 110, 260, .22);
+    for (const a of u.ab) ab(...a);
   }
 
-  #bettAus() {
+  #bettAus(weich = .08) {
     const b = this.bett;
     if (!b) return;
     this.bett = null;
     for (const u of Object.values(b.uhren)) clearTimeout(u);
     const t = this.ctx.currentTime;
-    b.aus.gain.setTargetAtTime(0, t, .08);
-    for (const q of b.quellen) q.stop(t + .5);
+    b.aus.gain.setTargetAtTime(0, t, weich);
+    for (const q of b.quellen) q.stop(t + weich * 6);
     b.quellen[0].onended = () => b.aus.disconnect();
   }
 }

@@ -32,16 +32,18 @@ export class Funde {
     this._ringe();
   }
   _ringe() {
-    const s = new T.CircleGeometry(.62, 40); s.rotateX(-Math.PI / 2); const w = new T.CylinderGeometry(.44, .44, .5, 40, 1, true); w.translate(0, .25, 0); const g = mergeGeometries([s.toNonIndexed(), w.toNonIndexed()]);
+    const s = new T.CircleGeometry(.62, 40); s.rotateX(-Math.PI / 2); const w = new T.CylinderGeometry(.44, .44, .34, 40, 1, true); w.translate(0, .17, 0); const g = mergeGeometries([s.toNonIndexed(), w.toNonIndexed()]);
     this.ring = new T.InstancedMesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { uZeit: { value: 0 } },
       vertexShader: 'varying vec3 vP; varying vec3 vF; varying float vA; void main() { vP = position; vF = instanceColor.rgb; vA = instanceMatrix[3].x; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }',
       fragmentShader: `varying vec3 vP; varying vec3 vF; varying float vA; uniform float uZeit;
-void main() { float r = length(vP.xz), puls = .85 + .15 * sin(uZeit * 2.4 + vA), a = vP.y > .001 ? pow(1. - vP.y * 2., 2.5) * .30 : exp(-pow((r - .44) * 34., 2.)) + exp(-pow((r - .44) * 9., 2.)) * .32 + smoothstep(.44, 0., r) * .07;
-  gl_FragColor = vec4(vF * a * puls * 1.7, 1.);
+void main() { float r = length(vP.xz), puls = .85 + .15 * sin(uZeit * 2.4 + vA), a = vP.y > .001 ? pow(max(1. - vP.y * 2.941, 0.), 2.6) * .16 : exp(-pow((r - .44) * 34., 2.)) + exp(-pow((r - .44) * 9., 2.)) * .32 + smoothstep(.44, 0., r) * .07;
+  gl_FragColor = vec4(vF * a * puls * 1.25, 1.);
   #include <colorspace_fragment>
 }` }), this.liste.length);
     const m = new T.Matrix4(), c = new T.Color(); this.liste.forEach((f, i) => { this.ring.setMatrixAt(i, m.makeTranslation(f.x, f.y + .03, f.z)); this.ring.setColorAt(i, c.set(FUNDFARBE[f.art] || FUNDFARBE.waffe)); }); this.ring.frustumCulled = false; this.ring.renderOrder = 60; this.ring.name = 'fundringe'; this.gruppe.add(this.ring);
   }
+  /* Modelle der Waffen teilen ihre Geometrie mit waffen.js und werden nur ausgehängt */
+  weg() { this.gruppe.removeFromParent(); for (const m of [...this.arten.values(), this.ring]) { m.geometry.dispose(); m.dispose(); } this.stoff.dispose(); this.ring.material.dispose(); }
   zeigen(i, da) { const f = this.liste[i]; if (f) f.da = da; }
   bild(dt, kamera) {
     this.zeit += dt; this.ring.material.uniforms.uZeit.value = this.zeit; let farben = false;

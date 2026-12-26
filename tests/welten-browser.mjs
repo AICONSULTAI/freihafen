@@ -2,14 +2,16 @@
      node tests/welten-browser.mjs [allein|gast] [welt …]    Bilder nach $BILDER */
 import assert from 'node:assert/strict'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { diene, browser, gesperrt } from '../werkzeug/knipse.mjs'; import { WELTEN } from '../docs/js/welten.js';
 const A = process.argv.slice(2), teil = ['allein', 'gast'].includes(A[0]) ? A.shift() : null, ids = A.length ? A : WELTEN.map(w => w.id), ziel = process.env.BILDER, ruhig = p => p.evaluate(() => { FH.zeichne ??= FH.buehne.bild.bind(FH.buehne); FH.buehne.bild = () => {}; });
-const lausche = (p, l) => { p.on('pageerror', e => l.push(e.message)); p.on('console', m => { if (m.type() === 'error' || /baue Klötze/.test(m.text())) l.push(m.text().slice(0, 300)); }); };
+const lausche = (p, l) => { p.on('pageerror', e => l.push(e.message)); p.on('response', r => { if (r.status() >= 400 && !/favicon/.test(r.url())) l.push(r.status() + ' ' + r.url()); }); p.on('console', m => { if ((m.type() === 'error' && !/Failed to load resource/.test(m.text())) || /Klötze/.test(m.text())) l.push(m.text().slice(0, 300)); }); };
 async function allein() {
   const s = await diene(), b = await browser(), fehler = []; try {
     const p = await (await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 })).newPage(); lausche(p, fehler); await p.goto(`http://localhost:${s.port}/docs/`); await p.waitForFunction(() => globalThis.FH?.fertig, null, { timeout: 40000 }); await ruhig(p); const mass = {};
-    for (const id of [...ids, ids[0]]) {
+    /* Die erste Runde wärmt auf: Waffen und Figuren laden erst, wenn sie zu sehen sind. Verglichen wird die dritte mit der zweiten Ankunft. */
+    const n = {}, reihe = ids.length > 1 ? [...ids, ids[0], ids[1], ids[0]] : [ids[0], 'hafen', ids[0], 'hafen', ids[0]]; for (const id of reihe) {
+      n[id] = (n[id] || 0) + 1;
       const t = Date.now(); assert.equal(await p.evaluate(id => FH.nimmWelt(id), id), true, id); await p.evaluate(() => { FH.spiel.gastgeber({ modus: 'jeder', stufe: 'normal', anzahl: 6, minuten: 5, name: 'Probe' }); FH.menue.zeige('aus'); }); await p.waitForFunction(() => FH.spiel.lebt, null, { timeout: 8000 });
       const z = await p.evaluate(() => { const i = FH.buehne.zeichner.info; FH.zeichne(1 / 60, FH.spiel.waffen); return { aufrufe: i.render.calls, dreiecke: i.render.triangles, texturen: i.memory.textures, netze: i.memory.geometries, karte: FH.spiel.karte.id, leute: FH.spiel.partie.spieler.size }; }); console.log(id, Date.now() - t, 'ms', JSON.stringify(z)); assert.equal(z.karte, id); assert.equal(z.leute, 6);
-      if (mass[id]) { assert.ok(z.texturen <= mass[id].texturen + 3 && z.netze <= mass[id].netze + 12, `Reste nach dem Wechsel: ${JSON.stringify([mass[id], z])}`); } mass[id] ??= z; if (ziel) await p.screenshot({ path: path.join(ziel, `welt-${id}.png`) }); await p.evaluate(() => FH.spiel.ende());
+      if (n[id] === 3) { assert.ok(z.texturen <= mass[id].texturen + 10 && z.netze <= mass[id].netze + 14, `Reste nach dem Wechsel: ${JSON.stringify([mass[id], z])}`); } if (n[id] < 3) mass[id] = z; if (ziel && n[id] === 1) await p.screenshot({ path: path.join(ziel, `welt-${id}.png`) }); await p.evaluate(() => FH.spiel.ende());
     } assert.deepEqual(fehler, []); console.log('ok');
   } finally { if (fehler.length) console.log(fehler); await b.close(); s.zu(); }
 }

@@ -11,9 +11,10 @@ function wellen(N = 256) {
   const t = new T.DataTexture(d, N, N); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
+let bild;
 export class Wasser {
   constructor(foto, sonne, vorn = -20.4, hoehe = -1.6) {
-    this.u = { uHimmel: { value: foto }, uWellen: { value: wellen() }, uZeit: { value: 0 }, uScheibe: { value: 1 } };
+    this.u = { uHimmel: { value: foto }, uWellen: { value: bild ??= wellen() }, uZeit: { value: 0 }, uScheibe: { value: 1 } };
     const stoff = new T.ShaderMaterial({ uniforms: this.u, vertexShader: 'varying vec3 vWelt; void main() { vec4 w = modelMatrix * vec4(position, 1.); vWelt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `precision highp float; varying vec3 vWelt; uniform sampler2D uWellen; uniform float uZeit, uScheibe; ${dunstGLSL()} ${himmelGLSL(sonne)}
 void main() { vec3 v = vWelt - cameraPosition; float weit = length(v); v /= weit; vec2 p = vWelt.xz;
@@ -22,12 +23,12 @@ void main() { vec3 v = vWelt - cameraPosition; float weit = length(v); v /= weit
   vec3 n = normalize(vec3(-neig.x * ruhig, 1., -neig.y * ruhig)), r = reflect(v, n); r.y = abs(r.y) + .012;  r = normalize(r);
   float cosN = clamp(dot(-v, n), 0., 1.), fres = .02 + .98 * pow(1. - cosN, 5.) * mix(1., .72, clamp(weit * .004, 0., 1.));
   /* Farbe aus der Tiefe, an Wellenkämmen heller durchleuchtet */
-  float gegen = pow(max(dot(normalize(v.xz), normalize(SONNE.xz)), 0.), 3.); vec3 tief = mix(vec3(.012, .050, .060), vec3(.022, .105, .105), clamp(b.z * .5 + a.z * .4 + .35, 0., 1.)) * (.8 + .7 * gegen);
+  float gegen = pow(max(dot(normalize(v.xz), normalize(SONNE.xz)), 0.), 3.); vec3 tief = mix(vec3(.006, .034, .042), vec3(.014, .075, .078), clamp(b.z * .5 + a.z * .4 + .35, 0., 1.)) * (.8 + .7 * gegen);
   vec3 farbe = mix(tief, himmelBild(r, 3.) + himmelHof(r) * .5, fres);
   /* Sonnenbahn: Glanz am gekippten Wellenspiegel, senkrecht gestreckt, dazu Funkeln */
   vec3 q = r; q.y = mix(q.y, SONNE.y, .62); q = normalize(q); float s = max(dot(q, SONNE), 0.), funkel = smoothstep(.12, .75, a.z * .55 + c.z * .5 + b.z * .25 + .1);
   farbe += ${`vec3(${LICHT.sonne.map(x => (x * .9).toFixed(3))})`} * (pow(s, 90.) * .16 + pow(s, 420.) * (.25 + 2.6 * funkel * funkel)) * (.35 + fres) * uScheibe;
-  float dunst = 1. - exp(-weit * ${(LICHT.dichte * 1.1).toFixed(5)}); vec3 f = dunstFarbe(v); farbe = mix(farbe, f, max(dunst * .8, smoothstep(520., 1150., weit)));
+  float dunst = 1. - exp(-weit * uWelt[0].w * 1.1); vec3 f = dunstFarbe(v); farbe = mix(farbe, f, max(dunst * .8, smoothstep(520., 1150., weit)));
   gl_FragColor = vec4(farbe, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -35,5 +36,6 @@ void main() { vec3 v = vWelt - cameraPosition; float weit = length(v); v /= weit
     const g = new T.PlaneGeometry(2600, 1300); g.rotateX(-Math.PI / 2); g.translate(0, hoehe, vorn - 650);
     this.netz = new T.Mesh(g, stoff); this.netz.name = 'wasser'; this.netz.matrixAutoUpdate = false; this.netz.renderOrder = 40; this.netz.frustumCulled = false;
   }
+  weg() { this.netz.geometry.dispose(); this.netz.material.dispose(); }
   bild(dt) { this.u.uZeit.value += dt; }
 }

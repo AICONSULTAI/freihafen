@@ -52,7 +52,7 @@ for (const x of [-27, -18, -4, 4, 18, 27]) setze('poller', x, -19.5, .55, .6, .5
 setze('bordstein', 0, -20.15, 66, .3, .5); setze('unsichtbar', 0, -20.6, 70, 12, .4);
 
 const spawns = []; for (const s of [1, -1]) for (const [x, z, zx, zz] of [[30.4, -17.6, 0, -17], [30.2, -8.6, 26.5, -2], [30.4, .6, 0, .6], [30.3, 9.4, 0, 8.6], [29.6, 18.8, 0, 18.4], [22.5, 19.4, 0, 18.2]]) spawns.push({ x: x * s, y: 0, z, blick: +Math.atan2((x - zx) * s, z - zz).toFixed(3), team: s > 0 ? 1 : 0 });   // Blick auf (zx, zz): eine freie Gasse, keine Wand
-for (const [x, z] of [[0, 15.6], [0, -17.6], [-6.5, .8], [8, -4.6], [0, 8]]) spawns.push({ x, y: 0, z, blick: +(x || z < 12 ? Math.atan2(x, z) : 0).toFixed(3), team: -1 });
+for (const [x, z] of [[0, 15.6], [0, -17.6], [-6.5, .8], [8, -4.6], [0, 8]]) spawns.push({ x, y: 0, z, blick: +(z > 12 ? -.8 : Math.atan2(x, z)).toFixed(3), team: -1 });
 const fundorte = [
   { art: 'praezision', x: 0, y: 0, z: -16.4, zeit: 40 }, { art: 'schrot', x: 0, y: 2.8, z: 20.8, zeit: 30 },
   { art: 'panzer', x: 0, y: 0, z: 1.6, zeit: 30 }, { art: 'schrot', x: 19, y: 2.59, z: 5, zeit: 35 }, { art: 'praezision', x: -19, y: 2.59, z: 5, zeit: 45 },

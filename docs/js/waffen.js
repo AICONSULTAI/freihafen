@@ -44,18 +44,8 @@ function imSchatten(m, u) {
   m.onBeforeCompile = sh => { sh.uniforms.uSonne = u; sh.fragmentShader = 'uniform float uSonne;\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= uSonne;')); };
   m.customProgramCacheKey = () => 'waffe'; return m;
 }
-const PUNKT = `varying vec2 vUv; uniform float uAuf; void main(){ float r=length(vUv-.5)*2.; float a=smoothstep(.2,.1,r)*1.4+smoothstep(.07,.0,abs(r-.82))*.5+smoothstep(.9,.0,r)*.09; a=min(a,1.)*uAuf; gl_FragColor=vec4(mix(vec3(1.,.13,.03),vec3(1.,.55,.4),smoothstep(.13,.0,r))*a,a*.9); }`;
-/* Blick durchs Zielfernrohr: schwarzer Rand, feines Fadenkreuz mit Teilstrichen, Leuchtpunkt */
-const ROHR = `varying vec2 vUv; uniform float uAuf, uSeite; uniform vec2 uVersatz;
-float strich(float d,float b){ return smoothstep(b+.0016,b,abs(d)); }
-void main(){ vec2 p=(vUv-.5)*vec2(uSeite,1.); float r=length(p-uVersatz), R=.455;
-  float rand=smoothstep(R-.02,R,r), hof=smoothstep(R*.55,R,r)*.5; vec2 q=abs(p); float in_=1.-smoothstep(R-.012,R,length(p));
-  float k=max(strich(p.x,.0008)*step(.016,q.y),strich(p.y,.0008)*step(.016,q.x)); k=max(k,max(strich(p.x,.0042)*step(.24,q.y),strich(p.y,.0042)*step(.24,q.x)));
-  float mil=.045; vec2 m=abs(fract(p/mil+.5)-.5)*mil; k=max(k,max(strich(m.x,.0008)*step(q.y,.0085)*step(.03,q.x),strich(m.y,.0008)*step(q.x,.0085)*step(.03,q.y))*step(max(q.x,q.y),.235)); k*=in_*.92;
-  float punkt=smoothstep(.0046,.0026,length(p)); vec3 rot=vec3(1.,.13,.03);
-  float a=max(max(rand,hof),k); vec3 f=vec3(.012)*max(rand,k)+vec3(.5,.22,.08)*smoothstep(.012,.0,abs(r-R+.012))*.35; a=max(a,punkt);
-  gl_FragColor=vec4(mix(f,rot,punkt),a*uAuf); }`;
-const FLAECHE = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', VOLL = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy*2.,0.,1.); }';
+const PUNKT = `varying vec2 vUv; uniform float uAuf; void main(){ float r=length(vUv-.5)*2.; float a=smoothstep(.3,.2,r)*1.4+smoothstep(.1,.02,abs(r-.84))*.75; a=min(a,1.)*uAuf; gl_FragColor=vec4(mix(vec3(1.,.13,.03),vec3(1.,.55,.4),smoothstep(.2,.0,r)*.7)*a,a*.9); }`;
+const FLAECHE = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _o = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _e = new THREE.Euler(), _s = new THREE.Vector3(), NULL = new THREE.Matrix4().makeScale(0, 0, 0);
 const N_HUELSE = 10;
@@ -70,8 +60,7 @@ export class WaffenAnsicht {
     this.v = new Vorrat(48, true); this.v.netz.renderOrder = 20; this.szene.add(this.v.netz);
     const h = new THREE.CylinderGeometry(.0052, .0052, .024, 9); h.rotateX(Math.PI / 2); this.huelsen = new THREE.InstancedMesh(h, imSchatten(new THREE.MeshStandardMaterial({ metalness: .9, roughness: .28 }), this.uSonne), N_HUELSE); this.huelsen.frustumCulled = false; this.huelsen.visible = false; this.szene.add(this.huelsen); this.hI = 0;
     this.h = Array.from({ length: N_HUELSE }, (_, i) => { this.huelsen.setMatrixAt(i, NULL); this.huelsen.setColorAt(i, new THREE.Color('#d8a545')); return { t: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), a: 0, b: 0, wa: 0, wb: 0, g: 1 }; });
-    this.punkt = new THREE.Mesh(new THREE.PlaneGeometry(.0052, .0052), new THREE.ShaderMaterial({ vertexShader: FLAECHE, fragmentShader: PUNKT, uniforms: { uAuf: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); this.punkt.renderOrder = 15; this.halter.add(this.punkt);
-    this.rohr = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ vertexShader: VOLL, fragmentShader: ROHR, uniforms: { uAuf: { value: 0 }, uSeite: { value: 2 }, uVersatz: { value: new THREE.Vector2() } }, transparent: true, depthTest: false, depthWrite: false })); this.rohr.renderOrder = 50; this.rohr.frustumCulled = false; this.rohr.visible = false; this.szene.add(this.rohr);
+    this.punkt = new THREE.Mesh(new THREE.PlaneGeometry(.0058, .0058), new THREE.ShaderMaterial({ vertexShader: FLAECHE, fragmentShader: PUNKT, uniforms: { uAuf: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); this.punkt.renderOrder = 15; this.halter.add(this.punkt);
     this.links = new THREE.Group(); this.rechts = new THREE.Group(); this.halter.add(this.links, this.rechts);
     this.inHand = new THREE.Mesh(granateForm(), imSchatten(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .5, roughness: .45 }), this.uSonne)); this.inHand.position.set(-.012, .046, -.005); this.inHand.rotation.z = -.4; this.inHand.visible = false; this.links.add(this.inHand);
   }
@@ -98,7 +87,7 @@ export class WaffenAnsicht {
   sichtbar(b) { this.szene.visible = b; }
   laden(dauer) { this.rep = null; this.lad = { t: 0, dauer, spur: LADEN[this.art] }; }
   wurf() { this.wurfT = 0; }
-  get imRohr() { return this.art === 'praezision' && this.e > .86; }
+  get imRohr() { return this.art === 'praezision' && this.e > .75; }
   feuer() {
     const w = this.waffen[this.art]; if (!w) return; const [zurueck, hoch, kipp, roll] = w.stoss, e = this.e || 0, a = 1 - .45 * e, b = 1 - .72 * e, zu = Math.random() * 2 - 1;
     this.fOrt.stoss(2, zurueck * a); this.fOrt.stoss(1, hoch * b); this.fOrt.stoss(0, zu * .003 * a); this.fDreh.stoss(0, kipp * b); this.fDreh.stoss(1, zu * kipp * .22 * b); this.fDreh.stoss(2, (zu * .5 + .5) * roll * b);
@@ -107,13 +96,13 @@ export class WaffenAnsicht {
     const v = this.v, g = w.blitz * (.85 + Math.random() * .35) * (1 - .35 * e), rohr = this.imRohr;
     if (!rohr) {
       this.leuchten = 1; this.feuerLicht.position.copy(_v).addScaledVector(_f, -.05).addScaledVector(_o, .05); const lang = g * 2.6, dreh = Math.random() * 6.28;
-      v.neu(_v.x + _f.x * .02, _v.y + _f.y * .02, _v.z + _f.z * .02, 0, 0, 0, .055, g * .82, g * 1.15, dreh, 0, Math.random() < .5 ? K.blitz : K.blitz2, 0, 0, -1e3, 3.4, 1.3, .3, 1, 0, 1, 0, 0);
-      v.neu(_v.x, _v.y, _v.z, _f.x * lang, _f.y * lang, _f.z * lang, .05, g * .42, 1e4, lang, 0, K.flamme, 0, 0, -1e3, 3.2, 1.15, .24, 1, 3, 1, 0, 0);
-      v.neu(_v.x, _v.y, _v.z, 0, 0, 0, .075, g * 3.2, g * 3.6, 0, 0, K.schein, 0, 0, -1e3, 1.1, .4, .09, .6, 0, 1, 0, 0);
-      for (let i = 0, n = REPETIER[this.art] ? 5 : 1; i < n; i++) { const t = 2 + Math.random() * 4; v.neu(_v.x, _v.y, _v.z, (_f.x + (Math.random() - .5) * .5) * t, (_f.y + (Math.random() - .5) * .5) * t, (_f.z + (Math.random() - .5) * .5) * t, .1 + Math.random() * .16, .0022, .012, 0, 0, K.strich, 6, 1, -1e3, 5, 2.4, .7, 1, 1, 1, 0, 0); }
+      v.neu(_v.x + _f.x * .02, _v.y + _f.y * .02, _v.z + _f.z * .02, 0, 0, 0, .055, g * .82, g * 1.15, dreh, 0, Math.random() < .5 ? K.blitz : K.blitz2, 0, 0, -1e3, 1.4, .43, .055, 1, 0, 1, 0, 0);
+      v.neu(_v.x, _v.y, _v.z, _f.x * lang, _f.y * lang, _f.z * lang, .05, g * .42, 1e4, lang, 0, K.flamme, 0, 0, -1e3, 1.3, .38, .045, 1, 3, 1, 0, 0);
+      v.neu(_v.x, _v.y, _v.z, 0, 0, 0, .075, g * 3.2, g * 3.6, 0, 0, K.schein, 0, 0, -1e3, .42, .12, .014, .6, 0, 1, 0, 0);
+      for (let i = 0, n = REPETIER[this.art] ? 5 : 1; i < n; i++) { const t = 2 + Math.random() * 4; v.neu(_v.x, _v.y, _v.z, (_f.x + (Math.random() - .5) * .5) * t, (_f.y + (Math.random() - .5) * .5) * t, (_f.z + (Math.random() - .5) * .5) * t, .1 + Math.random() * .16, .0022, .012, 0, 0, K.strich, 6, 1, -1e3, 1.4, .4, .045, 1, 1, 1, 0, 0); }
     }
     for (let i = 0, n = rohr ? 0 : REPETIER[this.art] ? 4 : 1; i < n; i++) v.neu(_v.x, _v.y, _v.z, _f.x * (.5 + i * .35), _f.y * (.5 + i * .35) + .16, _f.z * (.5 + i * .35), .55 + Math.random() * .5, g * .22, g * (1.1 + i * .3), Math.random() * 6.28, (Math.random() - .5) * 1.4, Math.random() * 4 | 0, -.25, 3.2, -1e3, .34, .31, .28, REPETIER[this.art] ? .26 : .13, 0, 0, 0, 1, .02);
-    if (w.auswurf && !rohr) {
+    if (w.auswurf && e < .5) {
       const h = this.h[this.hI]; this.huelsen.setColorAt(this.hI, h.f ||= new THREE.Color().set(w.huelse[0])); h.f.set(w.huelse[0]); this.huelsen.setColorAt(this.hI, h.f); this.huelsen.instanceColor.needsUpdate = true; this.hI = (this.hI + 1) % N_HUELSE;
       h.t = .8; h.g = w.huelse[1]; h.warte = REPETIER[this.art] ? REPETIER[this.art][0] * .5 : 0; h.art = this.art; h.neu = true;
     }
@@ -151,8 +140,9 @@ export class WaffenAnsicht {
     if (W.teil.magazin) { const an = _w[9] > .5, m = W.teil.magazin.position; if (an) m.set(_w[6] - W.greif[0], _w[7] - W.greif[1], _w[8] - W.greif[2]); else m.set(0, 0, 0); } if (W.teil.trommel) W.teil.trommel.rotation.x = -(this.trommel + _w[10]) * Math.PI * 2;
     const L = W.links; if (L) this.links.position.set(L[0] + _w[6], L[1] + _w[7], L[2] + _w[8]); else { this.handLang.visible = wirft; this.handPistole.visible = !wirft; if (wirft) this.links.position.set(-.05 + _w[6], -.02 + _w[7], -.06 + _w[8]); else this.links.position.set(_w[6], _w[7], _w[8]); } this.inHand.visible = wirft && this.wurfT < .6 && this.wurfT > .12;
     /* Visierpunkt: liegt wie echt auf der Achse der Waffe, wandert also bei Schieflage über das Glas */
-    this.arm.updateMatrixWorld(true); const u = this.punkt.material.uniforms.uAuf, R = this.rohr.material.uniforms; if (this.art === 'gewehr' || this.art === 'schrot') { k.worldToLocal(_v2.set(0, 0, 0)); const dx = _v2.x - W.visier.x, dy = _v2.y - W.visier.y; this.punkt.position.set(_v2.x, _v2.y, W.visier.z + .001); u.value = glatt(.25, .9, e) * glatt(.0125, .008, Math.hypot(dx, dy)); } else u.value = 0; this.punkt.visible = u.value > .01;
-    const rohr = this.art === 'praezision' ? glatt(.72, .97, e) : 0; this.rohr.visible = rohr > 0; if (rohr) { R.uAuf.value = rohr; R.uSeite.value = this.kamera.aspect; R.uVersatz.value.set(klemme(-Zg[0] * .9 - D[1] * .8, -.12, .12), klemme(-Zg[1] * .9 + D[0] * .9 + y * 1.5, -.12, .12)); } k.visible = !this.imRohr;
+    this.arm.updateMatrixWorld(true); const u = this.punkt.material.uniforms.uAuf; if (this.art === 'gewehr' || this.art === 'schrot') { k.worldToLocal(_v2.set(0, 0, 0)); const dx = _v2.x - W.visier.x, dy = _v2.y - W.visier.y; this.punkt.position.set(_v2.x, _v2.y, W.visier.z + .001); u.value = glatt(.25, .9, e) * glatt(.0125, .008, Math.hypot(dx, dy)); } else u.value = 0; this.punkt.visible = u.value > .01;
+    k.visible = !this.imRohr;   // durchs Fernrohr: Bild und Fadenkreuz kommen aus hud.js
+   
     this._huelsen(dt); this.leuchten = Math.max(0, this.leuchten - dt * 15); this.feuerLicht.intensity = this.leuchten * this.leuchten * W.blitz * 9; this.v.bild();
   }
   /* Mündung in Weltrichtung relativ zur Hauptkamera, so verschoben, dass sie im Hauptbild an derselben Stelle liegt wie hier gezeichnet */

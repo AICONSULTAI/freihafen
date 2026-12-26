@@ -32,7 +32,7 @@ let da = null, laedt = null;
 async function nimmWelt(id, leise = false, noch = () => true) {
   const w = weltVon(id); while (laedt) { if (!leise) menue.laden(null, w.laden); await laedt.catch(() => {}); } if (!noch()) return false; if (da === w.id) { menue.laden(1); return true; }
   const zeige = a => { if (!leise) menue.laden(a, w.laden); }; zeige(0);
-  laedt = (async () => { const r = await fetch(weltOrt(w, 'karte.json')); if (!r.ok) throw new Error('karte.json ' + r.status); const karte = await r.json(), welt = new Welt(karte); await buehne.lade(karte, w, zeige); buehne.funde(karte.fundorte, a => waffen.modell(a)); effekte.leere?.(); effekte.stimmung?.(karte.stimmung?.rauch || {}); spiel?.neueWelt(karte, welt); Object.assign(F, { karte, welt }); da = w.id; blick.z = 0; })();
+  laedt = (async () => { const r = await fetch(weltOrt(w, 'karte.json')); if (!r.ok) throw new Error('karte.json ' + r.status); const karte = await r.json(), welt = new Welt(karte); await buehne.lade(karte, w, zeige); buehne.funde(karte.fundorte, a => waffen.modell(a)); effekte.leere(); effekte.stimmung({ hell: karte.stimmung?.rauch?.hell || [1, .569, .3], boden: karte.boden }); spiel?.neueWelt(karte, welt); Object.assign(F, { karte, welt }); da = w.id; blick.z = 0; })();
   try { await laedt; return true; } catch (e) { console.error(e); menue.meldung(`„${w.name}“ konnte nicht geladen werden. Prüfe die Verbindung und versuch es noch einmal.`); return false; } finally { laedt = null; if (!leise) menue.laden(1); }
 }
 
@@ -80,7 +80,7 @@ function insSpiel() { menue.zeige('aus'); spiel.pause = false; steuerung.an(); }
 let vor = 0, sekunde = 0, bilder = 0;
 function bild(jetzt) {
   requestAnimationFrame(bild); const roh = (jetzt - vor) / 1000; vor = jetzt; if (!(roh > 0)) return; const dt = Math.min(roh, .1);
-  bilder++; if (jetzt - sekunde > 1000) { spiel.fps = Math.round(bilder * 1000 / (jetzt - sekunde)); bilder = 0; sekunde = jetzt; }
+  bilder++; if (jetzt - sekunde > 1000) { spiel.fps = Math.round(bilder * 1000 / (jetzt - sekunde)); bilder = 0; sekunde = jetzt; effekte.menge = buehne.stufe === 'niedrig' ? .5 : 1; }
   if (spiel.laeuft) spiel.bild(dt); else rundflug(dt);
   buehne.bild(dt, spiel.laeuft && spiel.lebt && !spiel.fertig ? spiel.waffen : null);
 }
@@ -95,7 +95,7 @@ async function los() {
   const code = sauberCode(location.hash), erste = weltVon(menue.o?.welt); menue.laden(0, erste.laden); buehne = new Buehne($('#leinwand'), einst); waffen = new WaffenAnsicht(buehne.kamera);
   const figuren = new Figuren(buehne.szene); effekte = new Effekte(buehne.szene, buehne.kamera); await waffen.lade(buehne.hol); await figuren.lade(buehne.hol, a => waffen.modell(a));
   if (!await nimmWelt(erste.id) && !await nimmWelt('hafen')) throw new Error('keine Welt');
-  const { karte, welt } = F; figuren.boden = (x, z, y) => spiel.welt.boden(x, z, y);
+  const { karte, welt } = F; figuren.boden = effekte.boden = (x, z, y) => spiel.welt.boden(x, z, y);
   spiel = new Spiel({ buehne, karte, welt, waffen, figuren, effekte, klang, hud, steuerung, hilfe: new Zielhilfe(), einst }); spiel.neueWelt(karte, welt);
   spiel.beiPause = () => { if (menue.offen) return; spiel.pause = true; steuerung.aus(); menue.zeige('pause'); };
   waffen.sichtbar(false); klang.laut(einst.laut); Object.assign(F, { spiel, buehne, menue, merke, nimmWelt, probe: { eroeffne, tritt, starte, code: () => leitung?.code, gaeste: () => warteraum?.gaeste.size } });
